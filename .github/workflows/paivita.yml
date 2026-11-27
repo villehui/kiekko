@@ -1,0 +1,62 @@
+name: Päivitä kiekkodata
+
+on:
+  schedule:
+    # Ajat ovat UTC-aikaa. Talviaikana Suomi = UTC+2, kesäaikana UTC+3.
+    - cron: '35 4 * * *'   # n. klo 6.35 – NHL-yön pelit ovat päättyneet
+    - cron: '20 7 * * *'   # n. klo 9.20 – myöhäiset NHL-pelit ja aamun uutiset
+    - cron: '10 14 * * *'  # n. klo 16.10 – päivän uutiset
+    - cron: '55 19 * * *'  # n. klo 21.55 – Liigan illan pelit ovat päättyneet
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: paivita
+  cancel-in-progress: false
+
+jobs:
+  update-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Hae data
+        run: node scripts/fetch-data.mjs
+
+      - name: Tallenna data repoon
+        run: |
+          git config user.name "kiekkobotti"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/data.json
+          if git diff --cached --quiet; then
+            echo "Ei muutoksia."
+          else
+            git commit -m "Päivitetty data $(date -u +'%Y-%m-%d %H:%M') UTC"
+            git push
+          fi
+
+      - name: Kokoa sivu
+        run: |
+          mkdir -p _site
+          cp -r index.html manifest.webmanifest sw.js icons data _site/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
