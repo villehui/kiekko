@@ -2,14 +2,16 @@ name: Päivitä kiekkodata
 
 on:
   schedule:
+    # VARA-ajastus: varsinaiset päivitykset käynnistää Cloudflare Worker täsmällisesti.
+    # Nämä ajot tulevat vain siltä varalta, että Worker ei jostain syystä toimisi.
     # Ajat ovat UTC-aikaa. Talviaikana Suomi = UTC+2, kesäaikana UTC+3.
-    - cron: '35 4 * * *'   # n. klo 6.35 – NHL-yön pelit ovat päättyneet
-    - cron: '20 7 * * *'   # n. klo 9.20 – myöhäiset NHL-pelit ja aamun uutiset
-    - cron: '10 14 * * *'  # n. klo 16.10 – päivän uutiset
-    - cron: '55 19 * * *'  # n. klo 21.55 – Liigan illan pelit ovat päättyneet
-  workflow_dispatch:
+    - cron: '50 4 * * *'   # n. klo 6.50 (vara)
+    - cron: '40 7 * * *'   # n. klo 9.40 (vara)
+    - cron: '30 14 * * *'  # n. klo 16.30 (vara)
+    - cron: '15 20 * * *'  # n. klo 22.15 (vara)
+  workflow_dispatch:       # käsin ajo: Actions-välilehti → Run workflow
   push:
-    branches: [main]
+    branches: [main]       # sivun muutokset julkaistaan heti
 
 permissions:
   contents: write
@@ -28,16 +30,18 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
         with:
-          node-version: '20'
+          ref: main   # aina uusin versio, vaikka ajo olisi ollut jonossa
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
 
       - name: Hae data
         run: node scripts/fetch-data.mjs
 
-      - name: Tallenna data repoon
+      - name: Tallenna data repoon (edellinen data toimii varalla, jos jokin lähde on alhaalla)
         run: |
           git config user.name "kiekkobotti"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -52,9 +56,9 @@ jobs:
       - name: Kokoa sivu
         run: |
           mkdir -p _site
-          cp -r index.html manifest.webmanifest sw.js icons data _site/
+          cp -r index.html asetukset.js manifest.webmanifest sw.js icons data _site/
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
 
