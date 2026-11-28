@@ -2,7 +2,9 @@
 
 Puhelimelle tehty jääkiekkosivu: NHL- ja Liiga-tulokset, suomalaisten tilastot, sarjataulukot, pistepörssit ja uutiset suomeksi. Suosikit: **Kärpät, Carolina Hurricanes ja Florida Panthers**.
 
-Data päivittyy automaattisesti neljä kertaa päivässä GitHub Actionsilla, ja sivu julkaistaan ilmaiseksi GitHub Pagesissa.
+Data päivittyy automaattisesti neljä kertaa päivässä (klo 6.35, 9.20, 16.10 ja 21.55). Cloudflare Worker käynnistää päivitykset täsmällisesti, ja GitHub Actions hakee datan. Sivu julkaistaan ilmaiseksi GitHub Pagesissa. Käynnissä olevat ottelut päivittyvät sovellukseen noin 30 sekunnin välein Cloudflare Workerin kautta.
+
+Live-seurannan, täsmällisten päivitysten ja kävijäseurannan käyttöönotto: katso **OHJE-LIVE.md**.
 
 ## Käyttöönotto (n. 15 min, tietokoneella helpoin)
 
@@ -23,6 +25,8 @@ Data päivittyy automaattisesti neljä kertaa päivässä GitHub Actionsilla, ja
 Sen jälkeen sivu aukeaa kuin oma sovellus, ilman selaimen palkkeja.
 
 ## Muokkaaminen
+
+- **Asetukset** (Workerin osoite, kävijäseurannan token, päivitysajat): tiedosto `asetukset.js`.
 
 - **Suosikkijoukkueet:** muuta tiedoston `scripts/fetch-data.mjs` alussa olevaa `CONFIG`-osiota. NHL-joukkueet merkitään lyhenteillä (esim. `CAR`, `FLA`, `TOR`), Liiga-joukkue nimellä (esim. `Kärpät`). Muuta suosikkien korostusvärejä tarvittaessa tiedoston `index.html` kohdassa `ACCENT`.
 - **Uutislähteet:** lisää RSS-syötteitä samaan `CONFIG`-osioon (`newsFeeds`).
