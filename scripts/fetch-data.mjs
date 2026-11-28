@@ -8,6 +8,8 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 
 // ---- Asetukset -------------------------------------------------------------
 const CONFIG = {
+  // Oletussuosikit. Jokainen käyttäjä voi valita omansa sovelluksen ⚙️-asetuksista;
+  // nämä näytetään vain, jos käyttäjä ei ole valinnut mitään.
   nhlFavorites: ['CAR', 'FLA'],        // Carolina Hurricanes, Florida Panthers
   liigaFavorite: 'Kärpät',
   newsFeeds: [
@@ -216,10 +218,11 @@ async function fetchNhl(prev) {
     out.leaders = prev?.leaders;
   }
 
-  // 6) Suosikkijoukkueiden edellinen ja seuraava peli
+  // 6) Jokaisen joukkueen edellinen ja seuraava peli (käyttäjä voi valita minkä tahansa suosikiksi)
   try {
-    out.favorites = {};
-    for (const ab of CONFIG.nhlFavorites) {
+    out.teams = {};
+    const abbrevs = (out.standings || prev?.standings || []).map((t) => t.abbrev).filter(Boolean);
+    for (const ab of abbrevs.length ? abbrevs : CONFIG.nhlFavorites) {
       const s = await getJSON(`${NHL_WEB}/v1/club-schedule-season/${ab}/now`);
       const games = (s.games || []).filter((g) => g.gameType === 2 || g.gameType === 3 || g.gameType == null);
       const done = games.filter((g) => g.gameState === 'OFF' || g.gameState === 'FINAL');
@@ -229,16 +232,16 @@ async function fetchNhl(prev) {
         const me = home ? g.homeTeam : g.awayTeam, op = home ? g.awayTeam : g.homeTeam;
         return { date: g.gameDate, opp: op?.abbrev, home, us: me?.score, them: op?.score, won: (me?.score ?? 0) > (op?.score ?? 0), endType: g.gameOutcome?.lastPeriodType || 'REG' };
       });
-      out.favorites[ab] = {
+      out.teams[ab] = {
         last: last5[last5.length - 1] || null,
         form: last5,
         next: next ? { date: next.gameDate, start: next.startTimeUTC, home: next.homeTeam?.abbrev === ab, opp: next.homeTeam?.abbrev === ab ? next.awayTeam?.abbrev : next.homeTeam?.abbrev, live: next.gameState === 'LIVE' || next.gameState === 'CRIT' } : null,
       };
-      await sleep(150);
+      await sleep(120);
     }
   } catch (e) {
-    errors.push('nhl.favorites: ' + e.message);
-    out.favorites = prev?.favorites;
+    errors.push('nhl.teams: ' + e.message);
+    out.teams = prev?.teams || prev?.favorites;
   }
 
   out.season = season;
@@ -320,22 +323,26 @@ async function fetchLiiga(prev) {
     const days = [...new Set(ended.map((g) => helsinkiDate(g.start)))].slice(-3);
     out.results = ended.filter((g) => days.includes(helsinkiDate(g.start))).reverse();
     out.upcoming = notEnded.slice(0, 14);
-    const fav = CONFIG.liigaFavorite;
-    const favGames = all.filter((g) => g.home.name === fav || g.away.name === fav);
-    const favDone = favGames.filter((g) => g.ended);
-    out.favorite = {
-      name: fav,
-      form: favDone.slice(-5).map((g) => {
-        const home = g.home.name === fav;
-        const me = home ? g.home : g.away, op = home ? g.away : g.home;
-        return { start: g.start, opp: op.name, home, us: me.goals, them: op.goals, won: me.goals > op.goals, endType: g.endType };
-      }),
-      lastGame: favDone[favDone.length - 1] || null,
-      next: favGames.find((g) => !g.ended) || null,
-    };
+    // Jokaisen joukkueen viisi viimeisintä, edellinen ja seuraava peli
+    out.teams = {};
+    const names = [...new Set(all.flatMap((g) => [g.home.name, g.away.name]))].filter((n) => n && n !== '?');
+    for (const name of names) {
+      const tg = all.filter((g) => g.home.name === name || g.away.name === name);
+      const done = tg.filter((g) => g.ended);
+      out.teams[name] = {
+        name,
+        form: done.slice(-5).map((g) => {
+          const home = g.home.name === name;
+          const me = home ? g.home : g.away, op = home ? g.away : g.home;
+          return { start: g.start, opp: op.name, home, us: me.goals, them: op.goals, won: me.goals > op.goals, endType: g.endType };
+        }),
+        lastGame: done[done.length - 1] || null,
+        next: tg.find((g) => !g.ended) || null,
+      };
+    }
   } catch (e) {
     errors.push('liiga.games: ' + e.message);
-    Object.assign(out, { results: prev?.results, upcoming: prev?.upcoming, favorite: prev?.favorite });
+    Object.assign(out, { results: prev?.results, upcoming: prev?.upcoming, teams: prev?.teams });
   }
 
   // 2) Sarjataulukko
@@ -440,7 +447,6 @@ function tagNews(h) {
   const t = [];
   if (/\bnhl\b|hurricanes|panthers|stanley/.test(h)) t.push('NHL');
   if (/liiga|kärpät|tappara|ilves|hifk|lukko|pelicans|kalpa|jyp|hpk|saipa|ässät|jukurit|kiekko-espoo|jokerit/.test(h)) t.push('Liiga');
-  if (/kärpät/.test(h)) t.push('Kärpät');
   if (/leijon/.test(h)) t.push('Leijonat');
   return t;
 }
