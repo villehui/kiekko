@@ -3,13 +3,12 @@ name: Päivitä kiekkodata
 on:
   schedule:
     # VARA-ajastus: varsinaiset päivitykset käynnistää Cloudflare Worker täsmällisesti.
-    # Nämä ajot tulevat vain siltä varalta, että Worker ei jostain syystä toimisi.
     # Ajat ovat UTC-aikaa. Talviaikana Suomi = UTC+2, kesäaikana UTC+3.
     - cron: '50 4 * * *'   # n. klo 6.50 (vara)
     - cron: '40 7 * * *'   # n. klo 9.40 (vara)
     - cron: '30 14 * * *'  # n. klo 16.30 (vara)
     - cron: '15 20 * * *'  # n. klo 22.15 (vara)
-  workflow_dispatch:       # käsin ajo: Actions-välilehti → Run workflow
+  workflow_dispatch:       # käsin ajo ja Cloudflare Workerin ajastus
   push:
     branches: [main]       # sivun muutokset julkaistaan heti
 
@@ -23,12 +22,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  update-and-deploy:
+  # 1) Hae data, tallenna se repoon ja kokoa sivu
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -41,7 +38,7 @@ jobs:
       - name: Hae data
         run: node scripts/fetch-data.mjs
 
-      - name: Tallenna data repoon (edellinen data toimii varalla, jos jokin lähde on alhaalla)
+      - name: Tallenna data repoon
         run: |
           git config user.name "kiekkobotti"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -62,5 +59,14 @@ jobs:
         with:
           path: _site
 
+  # 2) Julkaise sivu omassa vaiheessaan (GitHubin suosittelema tapa)
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4
