@@ -77,9 +77,9 @@ function slimNhlGame(g) {
     date: g.gameDate,
     start: g.startTimeUTC,
     state: g.gameState, // FUT, PRE, LIVE, CRIT, FINAL, OFF
-    final: g.gameState === 'OFF' || g.gameState === 'FINAL',
+    final: g.gameState === 'OFF' || g.gameState === 'FINAL' || g.gameState === 'OVER',
     live: g.gameState === 'LIVE' || g.gameState === 'CRIT',
-    endType: g.gameOutcome?.lastPeriodType || (g.gameState === 'OFF' || g.gameState === 'FINAL' ? per : null), // REG, OT, SO
+    endType: g.gameOutcome?.lastPeriodType || (['OFF', 'FINAL', 'OVER'].includes(g.gameState) ? per : null), // REG, OT, SO
     period: g.periodDescriptor?.number ?? g.period ?? null,
     clock: g.clock?.timeRemaining ?? null,
     home: { abbrev: g.homeTeam?.abbrev, name: d(g.homeTeam?.name) || d(g.homeTeam?.commonName), score: g.homeTeam?.score ?? null, logo: g.homeTeam?.logo, sog: g.homeTeam?.sog ?? null },
@@ -225,8 +225,9 @@ async function fetchNhl(prev) {
     for (const ab of abbrevs.length ? abbrevs : CONFIG.nhlFavorites) {
       const s = await getJSON(`${NHL_WEB}/v1/club-schedule-season/${ab}/now`);
       const games = (s.games || []).filter((g) => g.gameType === 2 || g.gameType === 3 || g.gameType == null);
-      const done = games.filter((g) => g.gameState === 'OFF' || g.gameState === 'FINAL');
-      const next = games.find((g) => !(g.gameState === 'OFF' || g.gameState === 'FINAL'));
+      const isDone = (g) => ['OFF', 'FINAL', 'OVER'].includes(g.gameState);
+      const done = games.filter(isDone);
+      const next = games.find((g) => !isDone(g) && g.gameState !== 'PPD');
       const last5 = done.slice(-5).map((g) => {
         const home = g.homeTeam?.abbrev === ab;
         const me = home ? g.homeTeam : g.awayTeam, op = home ? g.awayTeam : g.homeTeam;
