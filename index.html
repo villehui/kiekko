@@ -428,10 +428,12 @@
 
   // ---------- LIVE ----------
   const LIVE = { nhl: new Map(), liiga: new Map(), fetched: null, timer: null, ok: false };
+  // NHL:n tila "OVER" = peli päättynyt, mutta tulosta ei ole vielä virallistettu → käsitellään päättyneenä
+  const normNhl = (g) => (g.state === 'OVER' || g.state === 'FINAL' || g.state === 'OFF') ? { ...g, final: true, live: false } : g;
   const liveNhl = (g) => {
     const l = LIVE.nhl.get(g.id);
-    if (!l) return g;
-    return { ...g, ...l, home: { ...g.home, ...l.home }, away: { ...g.away, ...l.away }, goals: l.goals?.length ? l.goals : g.goals };
+    if (!l) return normNhl(g);
+    return normNhl({ ...g, ...l, home: { ...g.home, ...l.home }, away: { ...g.away, ...l.away }, goals: l.goals?.length ? l.goals : g.goals });
   };
   const liveLiiga = (g) => {
     const l = LIVE.liiga.get(g.id);
@@ -442,10 +444,16 @@
   function liveCandidates() {
     if (!DATA) return { nhl: [], liiga: [] };
     const now = Date.now();
-    const inWin = (iso) => { const t = new Date(iso).getTime(); return t > now - 5 * 3600e3 && t < now + 15 * 60e3; };
-    const nhl = [...(DATA.nhl?.upcoming || []), ...(DATA.nhl?.results?.games || [])].filter((g) => !g.final && g.start && inWin(g.start)).map(liveNhl);
+    // 12 h taaksepäin: aamulla tarkistetaan myös yön pelit, jotka olivat kesken edellisen päivityksen aikaan
+    const inWin = (iso) => { const t = new Date(iso).getTime(); return t > now - 12 * 3600e3 && t < now + 15 * 60e3; };
+    const seen = new Set();
+    const nhl = [...(DATA.nhl?.upcoming || []), ...(DATA.nhl?.results?.games || [])]
+      .filter((g) => !seen.has(g.id) && seen.add(g.id))
+      .filter((g) => !g.final && g.start && inWin(g.start)).map(liveNhl);
     const liiga = (DATA.liiga?.upcoming || []).filter((g) => !g.ended && g.start && inWin(g.start)).map(liveLiiga);
-    return { nhl: nhl.filter((g) => !g.final), liiga: liiga.filter((g) => !g.ended) };
+    // Seurataan vain pelejä, jotka ovat alkamassa tai käynnissä (ei esim. siirrettyjä tai jo päättyneitä)
+    const active = ['FUT', 'PRE', 'LIVE', 'CRIT'];
+    return { nhl: nhl.filter((g) => !g.final && (!g.state || active.includes(g.state))), liiga: liiga.filter((g) => !g.ended) };
   }
   async function pollLive() {
     clearTimeout(LIVE.timer); LIVE.timer = null;
@@ -459,7 +467,9 @@
       const goalsBefore = snapshotScores();
       for (const g of j.nhl || []) LIVE.nhl.set(g.id, g);
       for (const g of j.liiga || []) LIVE.liiga.set(g.id, g);
-      LIVE.fetched = j.fetched; LIVE.ok = true;
+      LIVE.fetched = j.fetched;
+      const after = liveCandidates();
+      LIVE.ok = after.nhl.some((g) => g.live) || after.liiga.some((g) => g.live); // "Live" vain, kun jokin peli oikeasti käynnissä
       announceGoals(goalsBefore, j);
       render(true);
     } catch (e) { LIVE.ok = false; }
@@ -641,13 +651,17 @@
 
   function nhlResults() {
     const r = DATA.nhl?.results;
+    // Yhdistetään tulokset ja tulevat pelit (sama peli voi olla molemmissa) ja jaetaan tilan mukaan
+    const seen = new Set();
+    const all = [...(r?.games || []), ...(DATA.nhl?.upcoming || [])].filter((g) => !seen.has(g.id) && seen.add(g.id)).map(liveNhl);
+    const favSort = (a, b) => (isFavNhl(b.home.abbrev) || isFavNhl(b.away.abbrev)) - (isFavNhl(a.home.abbrev) || isFavNhl(a.away.abbrev));
+    const liveNow = all.filter((g) => g.live).sort(favSort);
+    const nightDone = all.filter((g) => g.final && g.date === r?.date).sort(favSort);
+    const doneNow = all.filter((g) => g.final && g.date !== r?.date).sort(favSort);
+    const future = all.filter((g) => !g.live && !g.final).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
     let h = '';
-    if (r?.games?.length) {
-      const sorted = [...r.games].sort((a, b) => (isFavNhl(b.home.abbrev) || isFavNhl(b.away.abbrev)) - (isFavNhl(a.home.abbrev) || isFavNhl(a.away.abbrev)));
-      h += `<div class="date-h">${usDateLabel(r.date)}</div>` + sorted.map(nhlGameCard).join('');
-    } else h += '<div class="card empty">Ei tuoreita tuloksia.</div>';
-    const up = (DATA.nhl?.upcoming || []).map(liveNhl);
-    const liveNow = up.filter((g) => g.live), doneNow = up.filter((g) => g.final), future = up.filter((g) => !g.live && !g.final);
+    if (nightDone.length) h += `<div class="date-h">${usDateLabel(r.date)}</div>` + nightDone.map(nhlGameCard).join('');
+    else if (!liveNow.length && !doneNow.length) h += '<div class="card empty">Ei tuoreita tuloksia.</div>';
     if (liveNow.length) h = `<div class="date-h"><span class="live-dot"></span>Käynnissä nyt</div>` + liveNow.map(nhlGameCard).join('') + h;
     if (doneNow.length) h += `<div class="date-h">Juuri päättyneet</div>` + doneNow.map(nhlGameCard).join('');
     if (future.length) h += `<div class="date-h">Seuraavat pelit <span>· Suomen aikaa</span></div>` + future.slice(0, 16).map(nhlGameCard).join('');
