@@ -107,12 +107,24 @@
   .small { font-size: 13px; }
 
   /* Alavälilehdet */
-  .seg { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; position: sticky; top: var(--hdr, 90px); z-index: 10; background: var(--bg); padding-top: 8px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; padding: 8px 0 8px; position: sticky; top: var(--hdr, 90px); z-index: 10; background: var(--bg); }
   .seg::-webkit-scrollbar { display: none; }
   .seg button {
-    flex: 0 0 auto; border: 1px solid var(--line); background: var(--card);
-    padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 14px;
+    border: 1px solid var(--line); background: var(--card); min-width: 0;
+    padding: 8px 4px; border-radius: 12px; font-weight: 700; font-size: 13px; line-height: 1.15;
+    hyphens: manual; overflow-wrap: break-word;
   }
+  .gtbl td.nm { text-align: left; position: sticky; left: 0; background: var(--card); z-index: 1; max-width: 140px; white-space: normal; line-height: 1.2; }
+  .gtbl th.nm { position: sticky; left: 0; background: var(--card); z-index: 1; text-align: left; }
+  .gtbl td.nm small { display: block; color: var(--muted); font-size: 11px; }
+  .gtbl td.sorted, .gtbl th.sorted { color: var(--ice); font-weight: 800; }
+  tr[data-act="team"] { cursor: pointer; }
+  .tm-chev { color: var(--muted); font-size: 12px; margin-left: 2px; }
+  .glist .gr { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .glist .gr:last-child { border-bottom: 0; }
+  .glist .gr .opp { display: flex; align-items: center; gap: 8px; font-weight: 700; min-width: 0; }
+  .glist .gr .opp img { width: 22px; height: 22px; object-fit: contain; }
+  .glist .gr .res { font-weight: 900; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .seg button.on { background: var(--ice); color: #06213a; border-color: var(--ice); }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 2px 10px; }
   .chips button { border: 1px solid var(--line); background: transparent; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -311,13 +323,14 @@
     tab: 'koti', nhlSub: 'tulokset', liigaSub: 'tulokset',
     finnView: 'viime', nhlTable: 'div', nhlLeaders: 'points', newsFilter: 'Kaikki',
     liigaSort: 'p', liigaTeam: '', liigaSearch: '', liigaShow: 40, finnSort: 'p',
+    nhlCat: 'p', nhlTeam: '', nhlSearch: '', nhlShow: 40, gSort: 'w', gDir: 'desc',
   };
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem('kk_' + k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem('kk_' + k, JSON.stringify(v)); } catch {} },
   };
   Object.assign(state, store.get('state') || {});
-  state.liigaShow = 40; state.liigaSearch = '';
+  state.liigaShow = 40; state.liigaSearch = ''; state.nhlShow = 40; state.nhlSearch = '';
 
   // ---------- Apufunktiot ----------
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -404,6 +417,19 @@
     if (act === 'toggle') { el.closest('.game').classList.toggle('open'); return; }
     if (act === 'go') { const [t, s] = v.split('/'); setTab(t, s); return; }
     if (act === 'openFavs') { openFavs(); return; }
+    if (act === 'team') { const [kind, id] = [v.slice(0, 1), v.slice(2)]; openTeam(kind, id); return; }
+    if (act === 'toggleFav') {
+      const [kind, id] = [v.slice(0, 1), v.slice(2)];
+      const list = kind === 'n' ? FAVS.nhl : FAVS.liiga;
+      const i = list.indexOf(id); if (i >= 0) list.splice(i, 1); else list.push(id);
+      FAVS.chosen = true; saveFavs(); openTeam(kind, id, true); render(); return;
+    }
+    if (act === 'gSort') {
+      if (state.gSort === v) state.gDir = state.gDir === 'asc' ? 'desc' : 'asc';
+      else { state.gSort = v; state.gDir = (GOALIE_COLS.find((c) => c[0] === v) || [])[2] || 'desc'; }
+      state.nhlShow = 40; nhlPlayerList(); return;
+    }
+    if (act === 'moreN') { state.nhlShow += 40; nhlPlayerList(); return; }
     if (act === 'pickNhl' || act === 'pickLiiga') {
       const list = act === 'pickNhl' ? PICK.nhl : PICK.liiga;
       const i = list.indexOf(v); if (i >= 0) list.splice(i, 1); else list.push(v);
@@ -413,9 +439,9 @@
     }
     if (act === 'saveFavs') { FAVS.nhl = [...PICK.nhl]; FAVS.liiga = [...PICK.liiga]; FAVS.chosen = true; saveFavs(); closeSheet(); render(); pollLive(); return; }
     if (act === 'closeSheet') { closeSheet(); return; }
-    if (act in state) { state[act] = v; if (act === 'liigaSort' || act === 'liigaTeam') state.liigaShow = 40; }
+    if (act in state) { state[act] = v; if (act === 'liigaSort' || act === 'liigaTeam') state.liigaShow = 40; if (act === 'nhlCat') state.nhlShow = 40; }
     if (act === 'more') state.liigaShow += 40;
-    store.set('state', { tab: state.tab, nhlSub: state.nhlSub, liigaSub: state.liigaSub, finnView: state.finnView, nhlTable: state.nhlTable, nhlLeaders: state.nhlLeaders, newsFilter: state.newsFilter, liigaSort: state.liigaSort, finnSort: state.finnSort });
+    store.set('state', { tab: state.tab, nhlSub: state.nhlSub, liigaSub: state.liigaSub, finnView: state.finnView, nhlTable: state.nhlTable, nhlLeaders: state.nhlLeaders, newsFilter: state.newsFilter, liigaSort: state.liigaSort, finnSort: state.finnSort, nhlCat: state.nhlCat, gSort: state.gSort, gDir: state.gDir });
     render();
   });
 
@@ -549,43 +575,9 @@
     if (!FAVS.nhl.length && !FAVS.liiga.length) {
       h += `<div class="card empty-favs"><div>Et ole vielä valinnut suosikkijoukkueita.</div><button class="btn primary" data-act="openFavs">⚙️ Valitse suosikit</button></div>`;
     }
-    for (const name of FAVS.liiga) {
-      const lf = DATA.liiga?.teams?.[name] || (DATA.liiga?.favorite?.name === name ? DATA.liiga.favorite : null);
-      const lst = (DATA.liiga?.standings || []).find((t) => t.name === name);
-      if (!lf) continue;
-      const last = lf.lastGame, next = lf.next;
-      const lastTxt = last ? (() => {
-        const home = last.home.name === name; const me = home ? last.home : last.away; const op = home ? last.away : last.home;
-        return `${me.goals}–${op.goals}${endShort(last.endType) ? ' ' + endShort(last.endType) : ''} <small>vs ${esc(op.name)}</small>`;
-      })() : '–';
-      const nl = next ? liveLiiga(next) : null;
-      const nextLive = nl && nl.live;
-      const nextTxt = !next ? '–' : nextLive
-        ? `${nl.home.name === name ? nl.home.goals : nl.away.goals}–${nl.home.name === name ? nl.away.goals : nl.home.goals} <small>${esc(nl.home.name === name ? 'vs ' + nl.away.name : '@ ' + nl.home.name)} · ${liigaLiveLabel(nl).toLowerCase()}</small>`
-        : `${relDay(next.start)} ${timeFi(next.start)} <small>${next.home.name === name ? 'kotona vs ' + esc(next.away.name) : 'vieraissa ' + esc(next.home.name)}</small>`;
-      h += `<div class="card fav" style="--accent:${ACCENT[name]}" data-act="go" data-v="liiga/tulokset">
-        <div class="fav-head">${img(liigaLogo(name), name)}<div><div class="fav-name">${esc(name)}</div><div class="fav-sub">Liiga${lst ? ` · ${lst.rank}. sija · ${lst.pts} p` : ''}</div></div></div>
-        <div class="fav-grid"><div class="fav-box"><div class="lbl">Edellinen</div><div class="val">${lastTxt}</div></div>
-        <div class="fav-box ${nextLive ? 'livebox' : ''}"><div class="lbl">${nextLive ? '<span class="live-dot"></span>Nyt käynnissä' : 'Seuraava'}</div><div class="val">${nextTxt}</div></div></div>
-        <div class="form"><span class="lbl">5 viim.</span>${formDots(lf.form)}</div></div>`;
-    }
-    // NHL-suosikit
-    for (const ab of FAVS.nhl) {
-      const f = DATA.nhl?.teams?.[ab] || DATA.nhl?.favorites?.[ab];
-      const st = (DATA.nhl?.standings || []).find((t) => t.abbrev === ab);
-      if (!f) continue;
-      const lastTxt = f.last ? `${f.last.us}–${f.last.them}${endShort(f.last.endType) ? ' ' + endShort(f.last.endType) : ''} <small>vs ${esc(f.last.opp)}</small>` : '–';
-      const lg = [...LIVE.nhl.values()].find((g) => g.live && (g.home.abbrev === ab || g.away.abbrev === ab));
-      const nextLive = !!lg;
-      const nextTxt = lg
-        ? `${lg.home.abbrev === ab ? lg.home.score : lg.away.score}–${lg.home.abbrev === ab ? lg.away.score : lg.home.score} <small>vs ${esc(lg.home.abbrev === ab ? lg.away.abbrev : lg.home.abbrev)} · ${nhlLiveLabel(lg).toLowerCase()}</small>`
-        : f.next ? (f.next.start ? `${relDay(f.next.start)} ${timeFi(f.next.start)}` : f.next.date) + ` <small>${f.next.home ? 'kotona vs' : 'vieraissa'} ${esc(f.next.opp)}</small>` : '–';
-      h += `<div class="card fav" style="--accent:${ACCENT[ab] || 'var(--ice)'}" data-act="go" data-v="nhl/taulukko">
-        <div class="fav-head">${img(nhlLogo(ab), ab)}<div><div class="fav-name">${esc(st?.name || nhlName(ab))}</div><div class="fav-sub">NHL${st ? ` · ${esc(st.div)} ${st.divSeq}. · ${st.pts} p` : ''}</div></div></div>
-        <div class="fav-grid"><div class="fav-box"><div class="lbl">Edellinen</div><div class="val">${lastTxt}</div></div>
-        <div class="fav-box ${nextLive ? 'livebox' : ''}"><div class="lbl">${nextLive ? '<span class="live-dot"></span>Nyt käynnissä' : 'Seuraava (Suomen aikaa)'}</div><div class="val">${nextTxt}</div></div></div>
-        <div class="form"><span class="lbl">5 viim.</span>${formDots(f.form)}</div></div>`;
-    }
+    for (const name of FAVS.liiga) h += liigaTeamCard(name);
+    for (const ab of FAVS.nhl) h += nhlTeamCard(ab);
+    if (FAVS.nhl.length || FAVS.liiga.length) h += '<div class="legend">Napauta joukkuetta nähdäksesi viimeiset pelit ja parhaat pelaajat.</div>';
 
     // Yön sankarit
     const heroes = (DATA.nhl?.finnsLastGames || []).filter((p) => p.goalie ? p.decision === 'W' || (p.svp ?? 0) >= 0.92 : (p.p ?? 0) > 0)
@@ -611,11 +603,11 @@
 
   // ---------- NHL ----------
   function renderNhl() {
-    let h = seg('nhlSub', [['tulokset', 'Tulokset'], ['suomalaiset', '🇫🇮 Suomalaiset'], ['taulukko', 'Sarjataulukko'], ['tilastot', 'Pistepörssi']]);
+    let h = seg('nhlSub', [['tulokset', 'Tulokset'], ['suomalaiset', 'Suoma&shy;laiset'], ['taulukko', 'Sarja&shy;taulukko'], ['tilastot', 'Pelaaja&shy;tilastot']]);
     if (state.nhlSub === 'tulokset') h += nhlResults();
     else if (state.nhlSub === 'suomalaiset') h += nhlFinns();
     else if (state.nhlSub === 'taulukko') h += nhlStandings();
-    else h += nhlLeaders();
+    else h += nhlStats();
     return h;
   }
 
@@ -711,30 +703,67 @@
       const rows = groups[g].sort((a, b) => (a[seqKey] ?? 99) - (b[seqKey] ?? 99));
       const nameFi = { Eastern: 'Itäinen konferenssi', Western: 'Läntinen konferenssi' }[g] || g;
       h += `<h3>${esc(nameFi)}</h3><div class="card"><div class="tbl-wrap"><table><thead><tr><th class="l">#</th><th class="l">Joukkue</th><th>O</th><th>V</th><th>H</th><th>JH</th><th>Maalit</th><th>P</th></tr></thead><tbody>
-      ${rows.map((t, i) => `<tr class="${isFavNhl(t.abbrev) ? 'hl' : ''} ${key === 'div' && i === 3 ? 'cut' : ''} ${key === 'conf' && i === 8 ? 'cut' : ''}" style="--accent:${ACCENT[t.abbrev] || 'var(--ice)'}"><td class="l muted">${i + 1}</td><td class="l tm">${img(nhlLogo(t.abbrev), t.abbrev)}${esc(t.short || t.abbrev)}</td><td>${t.gp}</td><td>${t.w}</td><td>${t.l}</td><td>${t.otl}</td><td>${t.gf}–${t.ga}</td><td class="pts">${t.pts}</td></tr>`).join('')}
+      ${rows.map((t, i) => `<tr data-act="team" data-v="n:${esc(t.abbrev)}" class="${isFavNhl(t.abbrev) ? 'hl' : ''} ${key === 'div' && i === 3 ? 'cut' : ''} ${key === 'conf' && i === 8 ? 'cut' : ''}" style="--accent:${ACCENT[t.abbrev] || 'var(--ice)'}"><td class="l muted">${i + 1}</td><td class="l tm">${img(nhlLogo(t.abbrev), t.abbrev)}${esc(t.short || t.abbrev)}<span class="tm-chev">›</span></td><td>${t.gp}</td><td>${t.w}</td><td>${t.l}</td><td>${t.otl}</td><td>${t.gf}–${t.ga}</td><td class="pts">${t.pts}</td></tr>`).join('')}
       </tbody></table></div></div>`;
     }
-    h += '<div class="legend">O = ottelut · V = voitot · H = tappiot · JH = jatkoaika-/voittolaukaustappiot · P = pisteet. Katkoviiva: pudotuspeliraja (3 parasta divisioonasta + 2 villiä korttia konferenssista).</div>';
+    h += '<div class="legend">O = ottelut · V = voitot · H = tappiot · JH = jatkoaika-/voittolaukaustappiot · P = pisteet. Katkoviiva: pudotuspeliraja (3 parasta divisioonasta + 2 villiä korttia konferenssista). Napauta joukkuetta nähdäksesi sen pelit ja pelaajat.</div>';
     return h;
   }
 
-  function nhlLeaders() {
-    const L = DATA.nhl?.leaders;
-    if (!L) return '<div class="card empty">Tilastoja ei saatu.</div>';
-    let h = chips('nhlLeaders', [['points', 'Pisteet'], ['goals', 'Maalit'], ['goalies', 'Maalivahdit']]);
-    if (state.nhlLeaders === 'goalies') {
-      h += `<div class="card plist">${(L.goalies || []).map((p, i) => `<div class="pl"><span class="rk">${i + 1}</span><div><div class="pn">${esc(p.name)}${p.fin ? '<span class="fin-flag"></span>' : ''}</div><div class="pm">${img(nhlLogo(p.team), p.team)}${esc(p.team)} · ${p.gp} O · ${svp(p.svp)} · ${p.gaa?.toFixed?.(2) ?? '–'} KA</div></div><div class="big">${p.w}<small>voittoa</small></div></div>`).join('')}</div>`;
-      return h;
+  function nhlStats() {
+    const sk = DATA.nhl?.skaters, gk = DATA.nhl?.goalies;
+    if (!sk && !gk) {
+      // Vanha data (ennen tätä versiota): näytetään entinen pistepörssi kunnes data päivittyy
+      return '<div class="card empty">Tilastot päivittyvät seuraavassa päivityksessä.</div>';
     }
-    const list = state.nhlLeaders === 'goals' ? L.goals : L.points;
-    const big = state.nhlLeaders === 'goals' ? (p) => `${p.g}<small>maalia</small>` : (p) => `${p.p}<small>${p.g}+${p.a}</small>`;
-    h += `<div class="card plist">${(list || []).map((p, i) => `<div class="pl"><span class="rk">${i + 1}</span><div><div class="pn">${esc(p.name)}${p.fin ? '<span class="fin-flag" title="Suomalainen"></span>' : ''}</div><div class="pm">${img(nhlLogo(p.team), p.team)}${esc(p.team)} · ${posFi(p.pos)} · ${p.gp} O · ${pm(p.pm)}</div></div><div class="big">${big(p)}</div></div>`).join('')}</div>`;
+    const teams = (DATA.nhl?.standings || []).map((t) => [t.abbrev, t.short || t.name]).sort((a, b) => a[1].localeCompare(b[1]));
+    let h = `<div class="filters">
+      <input type="search" id="nsearch" placeholder="Hae pelaajaa…" value="${esc(state.nhlSearch)}" autocomplete="off">
+      <select id="nteam"><option value="">Kaikki joukkueet</option>${teams.map(([ab, nm]) => `<option value="${esc(ab)}" ${state.nhlTeam === ab ? 'selected' : ''}>${esc(nm)}</option>`).join('')}</select>
+    </div>`;
+    h += chips('nhlCat', [['p', 'Pisteet'], ['g', 'Maalit'], ['a', 'Syötöt'], ['pm', '+/-'], ['pim', 'Jäähyt'], ['goalies', 'Maalivahdit']]);
+    h += '<div id="nplist"></div>';
     return h;
+  }
+  const GOALIE_COLS = [
+    ['gp', 'O', 'desc', (p) => p.gp], ['w', 'V', 'desc', (p) => p.w], ['svp', 'Torj-%', 'desc', (p) => svp(p.svp)],
+    ['gaa', 'PMK', 'asc', (p) => p.gaa != null ? p.gaa.toFixed(2) : '–'], ['ga', 'PM', 'asc', (p) => p.ga],
+    ['so', 'Nollat', 'desc', (p) => p.so], ['gsaa', 'Yli ka.', 'desc', (p) => p.gsaa == null ? '–' : (p.gsaa > 0 ? '+' : '') + p.gsaa.toFixed(1)],
+  ];
+  function nhlPlayerList() {
+    const box = $('#nplist'); if (!box) return;
+    const q = state.nhlSearch.trim().toLowerCase();
+    const match = (p) => (!state.nhlTeam || p.team === state.nhlTeam) && (!q || p.name.toLowerCase().includes(q));
+    if (state.nhlCat === 'goalies') {
+      const all = DATA.nhl?.goalies || [];
+      const k = state.gSort, dir = state.gDir === 'asc' ? 1 : -1;
+      const rate = ['svp', 'gaa'].includes(k);
+      const maxGp = Math.max(0, ...all.map((p) => p.gp));
+      const minGp = rate ? Math.max(3, Math.round(maxGp * 0.3)) : 0;
+      let list = all.filter((p) => match(p) && p.gp >= minGp);
+      list = [...list].sort((a, b) => ((a[k] ?? -1e9 * dir) - (b[k] ?? -1e9 * dir)) * dir || b.gp - a.gp);
+      const shown = list.slice(0, state.nhlShow);
+      const th = GOALIE_COLS.map(([key, lbl]) => `<th class="sortable ${k === key ? 'sorted' : ''}" data-act="gSort" data-v="${key}">${lbl}${k === key ? (state.gDir === 'asc' ? ' ↑' : ' ↓') : ''}</th>`).join('');
+      box.innerHTML = list.length ? `<div class="card"><div class="tbl-wrap"><table class="gtbl"><thead><tr><th class="nm">Maalivahti</th>${th}</tr></thead><tbody>
+        ${shown.map((p) => `<tr class="${isFavNhl(p.team) ? 'hl' : ''}" style="--accent:${ACCENT[p.team]}"><td class="nm"><b>${esc(p.name)}</b>${p.fin ? '<span class="fin-flag"></span>' : ''}<small>${esc(p.team)}</small></td>${GOALIE_COLS.map(([key, , , f]) => `<td class="${k === key ? 'sorted' : ''}">${f(p)}</td>`).join('')}</tr>`).join('')}
+        </tbody></table></div></div>
+        ${list.length > shown.length ? `<button class="more" data-act="moreN">Näytä lisää (${list.length - shown.length})</button>` : ''}
+        <div class="legend">Napauta otsikkoa lajitellaksesi, uudelleen napauttamalla suunta vaihtuu. O = ottelut · V = voitot · PMK = päästettyjen maalien keskiarvo · PM = päästetyt maalit · Yli ka. = torjunnat yli liigan keskitason (GSAA): kuinka monta maalia vähemmän maalivahti on päästänyt kuin keskivertomaalivahti samoista laukauksista${DATA.nhl?.leagueSvp ? ` (liigan keskitaso ${svp(DATA.nhl.leagueSvp)})` : ''}.${rate ? ` Torj-% ja PMK: mukana vähintään ${minGp} ottelua pelanneet.` : ''}</div>`
+        : '<div class="card empty">Ei maalivahteja haulla.</div>';
+      return;
+    }
+    const k = state.nhlCat;
+    let list = (DATA.nhl?.skaters || []).filter(match);
+    list = [...list].sort((a, b) => (b[k] ?? 0) - (a[k] ?? 0) || b.p - a.p || b.g - a.g || a.gp - b.gp);
+    const shown = list.slice(0, state.nhlShow);
+    const big = { p: (p) => `${p.p}<small>${p.g}+${p.a}</small>`, g: (p) => `${p.g}<small>maalia</small>`, a: (p) => `${p.a}<small>syöttöä</small>`, pm: (p) => `${pm(p.pm)}<small>+/-</small>`, pim: (p) => `${p.pim}<small>min</small>` }[k] || ((p) => p.p);
+    box.innerHTML = list.length ? `<div class="card plist">${shown.map((p, i) => `<div class="pl" ${isFavNhl(p.team) ? 'style="background:rgba(127,211,255,.07)"' : ''}><span class="rk">${i + 1}</span><div><div class="pn">${esc(p.name)}${p.fin ? '<span class="fin-flag" title="Suomalainen"></span>' : ''}</div><div class="pm">${img(nhlLogo(p.team), p.team)}${esc(p.team)} · ${posFi(p.pos)} · ${p.gp} O</div></div><div class="big">${big(p)}</div></div>`).join('')}</div>
+      ${list.length > shown.length ? `<button class="more" data-act="moreN">Näytä lisää (${list.length - shown.length})</button>` : ''}` : '<div class="card empty">Ei pelaajia haulla.</div>';
   }
 
   // ---------- LIIGA ----------
   function renderLiiga() {
-    let h = seg('liigaSub', [['tulokset', 'Tulokset'], ['taulukko', 'Sarjataulukko'], ['pelaajat', 'Pelaajatilastot']]);
+    let h = seg('liigaSub', [['tulokset', 'Tulokset'], ['taulukko', 'Sarja&shy;taulukko'], ['pelaajat', 'Pelaaja&shy;tilastot']]);
     if (state.liigaSub === 'tulokset') h += liigaResults();
     else if (state.liigaSub === 'taulukko') h += liigaStandings();
     else h += liigaPlayers();
@@ -790,9 +819,9 @@
     if (!st.length) return '<div class="card empty">Sarjataulukkoa ei saatu.</div>';
     const lines = DATA.liiga?.playoffLines || [];
     let h = `<div class="card"><div class="tbl-wrap"><table><thead><tr><th class="l">#</th><th class="l">Joukkue</th><th>O</th><th>V</th><th>JV</th><th>JH</th><th>H</th><th>Maalit</th><th>P</th></tr></thead><tbody>
-      ${st.map((t, i) => `<tr class="${isFavLiiga(t.name) ? 'hl' : ''} ${lines.includes(i) ? 'cut' : ''}" style="--accent:${ACCENT[t.name]}"><td class="l muted">${t.rank}</td><td class="l tm">${img(t.logo, t.name)}${esc(t.name)}</td><td>${t.gp}</td><td>${t.w}</td><td>${t.otw ?? 0}</td><td>${t.otl ?? 0}</td><td>${t.l}</td><td>${t.gf}–${t.ga}</td><td class="pts">${t.pts}</td></tr>`).join('')}
+      ${st.map((t, i) => `<tr data-act="team" data-v="l:${esc(t.name)}" class="${isFavLiiga(t.name) ? 'hl' : ''} ${lines.includes(i) ? 'cut' : ''}" style="--accent:${ACCENT[t.name]}"><td class="l muted">${t.rank}</td><td class="l tm">${img(t.logo, t.name)}${esc(t.name)}<span class="tm-chev">›</span></td><td>${t.gp}</td><td>${t.w}</td><td>${t.otw ?? 0}</td><td>${t.otl ?? 0}</td><td>${t.l}</td><td>${t.gf}–${t.ga}</td><td class="pts">${t.pts}</td></tr>`).join('')}
       </tbody></table></div></div>`;
-    h += '<div class="legend">O = ottelut · V = voitot · JV = jatkoaika-/voittolaukausvoitot · JH = jatkoaika-/voittolaukaustappiot · H = tappiot · P = pisteet. Katkoviivat: suoraan puolivälieriin / säälipleijareihin / karsinnat.</div>';
+    h += '<div class="legend">O = ottelut · V = voitot · JV = jatkoaika-/voittolaukausvoitot · JH = jatkoaika-/voittolaukaustappiot · H = tappiot · P = pisteet. Katkoviivat: suoraan puolivälieriin / säälipleijareihin / karsinnat. Napauta joukkuetta nähdäksesi sen pelit ja pelaajat.</div>';
     return h;
   }
 
@@ -849,6 +878,72 @@
     return h;
   }
 
+  // ---------- Joukkuekortit (Omat-sivu ja joukkuenäkymä) ----------
+  function liigaTeamCard(name, inSheet) {
+    const lf = DATA.liiga?.teams?.[name] || (DATA.liiga?.favorite?.name === name ? DATA.liiga.favorite : null);
+    const lst = (DATA.liiga?.standings || []).find((t) => t.name === name);
+    if (!lf && !lst) return '';
+    const last = lf?.lastGame, next = lf?.next;
+    const lastTxt = last ? (() => {
+      const home = last.home.name === name; const me = home ? last.home : last.away; const op = home ? last.away : last.home;
+      return `${me.goals}–${op.goals}${endShort(last.endType) ? ' ' + endShort(last.endType) : ''} <small>vs ${esc(op.name)}</small>`;
+    })() : '–';
+    const nl = next ? liveLiiga(next) : null;
+    const nextLive = nl && nl.live;
+    const nextTxt = !next ? '–' : nextLive
+      ? `${nl.home.name === name ? nl.home.goals : nl.away.goals}–${nl.home.name === name ? nl.away.goals : nl.home.goals} <small>${esc(nl.home.name === name ? 'vs ' + nl.away.name : '@ ' + nl.home.name)} · ${liigaLiveLabel(nl).toLowerCase()}</small>`
+      : `${relDay(next.start)} ${timeFi(next.start)} <small>${next.home.name === name ? 'kotona vs ' + esc(next.away.name) : 'vieraissa ' + esc(next.home.name)}</small>`;
+    return `<div class="card fav" style="--accent:${ACCENT[name]}" ${inSheet ? '' : `data-act="team" data-v="l:${esc(name)}"`}>
+      <div class="fav-head">${img(liigaLogo(name), name)}<div><div class="fav-name">${esc(name)}</div><div class="fav-sub">Liiga${lst ? ` · ${lst.rank}. sija · ${lst.pts} p · ${lst.gp} O` : ''}</div></div></div>
+      <div class="fav-grid"><div class="fav-box"><div class="lbl">Edellinen</div><div class="val">${lastTxt}</div></div>
+      <div class="fav-box ${nextLive ? 'livebox' : ''}"><div class="lbl">${nextLive ? '<span class="live-dot"></span>Nyt käynnissä' : 'Seuraava'}</div><div class="val">${nextTxt}</div></div></div>
+      <div class="form"><span class="lbl">5 viim.</span>${formDots(lf?.form)}</div></div>`;
+  }
+  function nhlTeamCard(ab, inSheet) {
+    const f = DATA.nhl?.teams?.[ab] || DATA.nhl?.favorites?.[ab];
+    const st = (DATA.nhl?.standings || []).find((t) => t.abbrev === ab);
+    if (!f && !st) return '';
+    const lastTxt = f?.last ? `${f.last.us}–${f.last.them}${endShort(f.last.endType) ? ' ' + endShort(f.last.endType) : ''} <small>vs ${esc(f.last.opp)}</small>` : '–';
+    const lg = [...LIVE.nhl.values()].map(normNhl).find((g) => g.live && (g.home.abbrev === ab || g.away.abbrev === ab));
+    const nextLive = !!lg;
+    const nextTxt = lg
+      ? `${lg.home.abbrev === ab ? lg.home.score : lg.away.score}–${lg.home.abbrev === ab ? lg.away.score : lg.home.score} <small>vs ${esc(lg.home.abbrev === ab ? lg.away.abbrev : lg.home.abbrev)} · ${nhlLiveLabel(lg).toLowerCase()}</small>`
+      : f?.next ? (f.next.start ? `${relDay(f.next.start)} ${timeFi(f.next.start)}` : f.next.date) + ` <small>${f.next.home ? 'kotona vs' : 'vieraissa'} ${esc(f.next.opp)}</small>` : '–';
+    return `<div class="card fav" style="--accent:${ACCENT[ab]}" ${inSheet ? '' : `data-act="team" data-v="n:${esc(ab)}"`}>
+      <div class="fav-head">${img(nhlLogo(ab), ab)}<div><div class="fav-name">${esc(st?.name || nhlName(ab))}</div><div class="fav-sub">NHL${st ? ` · ${esc(st.div)} ${st.divSeq}. · ${st.pts} p · ${st.gp} O` : ''}</div></div></div>
+      <div class="fav-grid"><div class="fav-box"><div class="lbl">Edellinen</div><div class="val">${lastTxt}</div></div>
+      <div class="fav-box ${nextLive ? 'livebox' : ''}"><div class="lbl">${nextLive ? '<span class="live-dot"></span>Nyt käynnissä' : 'Seuraava (Suomen aikaa)'}</div><div class="val">${nextTxt}</div></div></div>
+      <div class="form"><span class="lbl">5 viim.</span>${formDots(f?.form)}</div></div>`;
+  }
+  // Joukkuenäkymä alapaneelissa: kortti, viimeiset 5 peliä, parhaat pelaajat, suosikkivalinta
+  function openTeam(kind, id, keepScroll) {
+    if (!DATA) return;
+    const isN = kind === 'n';
+    const fav = isN ? isFavNhl(id) : isFavLiiga(id);
+    const form = ((isN ? (DATA.nhl?.teams?.[id] || DATA.nhl?.favorites?.[id]) : DATA.liiga?.teams?.[id])?.form || []).slice().reverse();
+    const badge = (f) => f.won ? `<span class="badge w">V${f.endType && f.endType !== 'REG' ? ' ' + endShort(f.endType) : ''}</span>` : `<span class="badge ${f.endType === 'OT' || f.endType === 'SO' ? '' : 'l'}">${f.endType === 'OT' || f.endType === 'SO' ? 'JH ' + endShort(f.endType) : 'H'}</span>`;
+    const dateTxt = (f) => f.start ? dayFi(f.start) : f.date ? new Intl.DateTimeFormat('fi-FI', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' }).format(new Date(f.date + 'T12:00:00Z')) : '';
+    const oppLogo = (f) => isN ? nhlLogo(f.opp) : liigaLogo(f.opp);
+    const oppName = (f) => isN ? nhlName(f.opp) : f.opp;
+    let h = isN ? nhlTeamCard(id, true) : liigaTeamCard(id, true);
+    h += `<h3>Viimeiset pelit</h3>`;
+    h += form.length ? `<div class="card glist">${form.map((f) => `<div class="gr"><span class="muted small">${esc(dateTxt(f))}</span><span class="opp">${f.home ? 'vs' : '@'} ${img(oppLogo(f), f.opp)}<span>${esc(oppName(f))}</span></span><span class="res">${f.us}–${f.them} ${badge(f)}</span></div>`).join('')}</div>` : '<div class="card empty">Ei pelattuja pelejä.</div>';
+    // Parhaat pelaajat
+    const players = isN ? (DATA.nhl?.skaters || []).filter((p) => p.team === id) : (DATA.liiga?.players || []).filter((p) => p.team === id);
+    const top = [...players].sort((a, b) => b.p - a.p || b.g - a.g).slice(0, 5);
+    if (top.length) {
+      h += `<h3>Pistepörssi</h3><div class="card plist">${top.map((p, i) => `<div class="pl"><span class="rk">${i + 1}</span><div><div class="pn">${esc(p.name)}${p.fin ? '<span class="fin-flag"></span>' : ''}</div><div class="pm">${isN ? posFi(p.pos) : esc(p.role || '')} · ${p.gp} O · ${pm(p.pm)}</div></div><div class="big">${p.p}<small>${p.g}+${p.a}</small></div></div>`).join('')}</div>`;
+    }
+    if (isN) {
+      const gs = (DATA.nhl?.goalies || []).filter((p) => p.team === id).sort((a, b) => b.gp - a.gp).slice(0, 3);
+      if (gs.length) h += `<h3>Maalivahdit</h3><div class="card plist">${gs.map((p) => `<div class="pl"><span class="rk">🥅</span><div><div class="pn">${esc(p.name)}${p.fin ? '<span class="fin-flag"></span>' : ''}</div><div class="pm">${p.gp} O · ${p.w} V · PMK ${p.gaa != null ? p.gaa.toFixed(2) : '–'}</div></div><div class="big">${svp(p.svp)}<small>torj-%</small></div></div>`).join('')}</div>`;
+    }
+    h += `<div class="sheet-actions"><button class="btn" data-act="toggleFav" data-v="${kind}:${esc(id)}">${fav ? '★ Poista suosikeista' : '☆ Lisää suosikiksi'}</button><button class="btn primary" data-act="closeSheet">Sulje</button></div>`;
+    const sc = $('#sheet').scrollTop;
+    openSheet(h);
+    if (keepScroll) $('#sheet').scrollTop = sc;
+  }
+
   // ---------- Suosikkien valinta ja info (alapaneeli) ----------
   const PICK = { nhl: [], liiga: [] };
   function openSheet(html) {
@@ -892,6 +987,7 @@
       <ul>
         <li>Valitse suosikkijoukkueet yläkulman <b>⚙️</b>-painikkeesta. Valita voi useita joukkueita sekä Liigasta että NHL:stä.</li>
         <li>Suosikit näkyvät <b>Omat</b>-sivulla ja korostetaan tuloksissa ja taulukoissa. Niiden maaleista tulee live-ilmoitus.</li>
+        <li>Napauttamalla joukkuetta sarjataulukossa tai Omat-sivulla näet sen viimeiset pelit ja parhaat pelaajat. Samasta näkymästä joukkueen voi lisätä suosikiksi tai poistaa suosikeista.</li>
         <li>Valinnat tallentuvat vain tähän puhelimeen. Tunnuksia ei tarvita. Jos selaimen tiedot tyhjennetään tai sovellus asennetaan uudelleen, suosikit valitaan uudestaan.</li>
       </ul>
 
@@ -924,7 +1020,7 @@
   // ---------- Renderöinti ----------
   function render(soft) {
     const openIds = soft ? [...document.querySelectorAll('.game.open')].map((e) => e.dataset.gid) : [];
-    if (soft && state.tab === 'liiga' && state.liigaSub === 'pelaajat') return; // ei häiritä hakua
+    if (soft && ((state.tab === 'liiga' && state.liigaSub === 'pelaajat') || (state.tab === 'nhl' && state.nhlSub === 'tilastot'))) return; // ei häiritä hakua
     document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab));
     if (!DATA) return;
     const app = $('#app');
@@ -939,6 +1035,11 @@
       liigaPlayerList();
       $('#lsearch')?.addEventListener('input', (e) => { state.liigaSearch = e.target.value; state.liigaShow = 40; liigaPlayerList(); });
       $('#lteam')?.addEventListener('change', (e) => { state.liigaTeam = e.target.value; state.liigaShow = 40; liigaPlayerList(); });
+    }
+    if (state.tab === 'nhl' && state.nhlSub === 'tilastot') {
+      nhlPlayerList();
+      $('#nsearch')?.addEventListener('input', (e) => { state.nhlSearch = e.target.value; state.nhlShow = 40; nhlPlayerList(); });
+      $('#nteam')?.addEventListener('change', (e) => { state.nhlTeam = e.target.value; state.nhlShow = 40; nhlPlayerList(); });
     }
   }
 

@@ -198,24 +198,37 @@ async function fetchNhl(prev) {
     out.standings = prev?.standings;
   }
 
-  // 5) Kaikkien pelaajien pistepörssi + maalivahdit
+  // 5) Kaikkien pelaajien ja maalivahtien kausitilastot (sovellus lajittelee ja hakee itse)
   try {
     const exp = encodeURIComponent(`gameTypeId=2 and seasonId=${season}`);
-    const mk = (prop) => encodeURIComponent(`[{"property":"${prop}","direction":"DESC"},{"property":"gamesPlayed","direction":"ASC"}]`);
-    const [pts, goals, gks] = await Promise.all([
-      getJSON(`${NHL_STATS}/en/skater/summary?limit=50&sort=${mk('points')}&cayenneExp=${exp}`),
-      getJSON(`${NHL_STATS}/en/skater/summary?limit=20&sort=${mk('goals')}&cayenneExp=${exp}`),
-      getJSON(`${NHL_STATS}/en/goalie/summary?limit=20&sort=${mk('wins')}&cayenneExp=${exp}`),
+    const srt = (prop) => encodeURIComponent(`[{"property":"${prop}","direction":"DESC"},{"property":"playerId","direction":"ASC"}]`);
+    const [sk, gk] = await Promise.all([
+      getJSON(`${NHL_STATS}/en/skater/summary?limit=-1&sort=${srt('points')}&cayenneExp=${exp}`),
+      getJSON(`${NHL_STATS}/en/goalie/summary?limit=-1&sort=${srt('wins')}&cayenneExp=${exp}`),
     ]);
-    const sk = (p) => ({ id: p.playerId, name: p.skaterFullName, team: lastTeam(p.teamAbbrevs), pos: p.positionCode, gp: p.gamesPlayed, g: p.goals, a: p.assists, p: p.points, pm: p.plusMinus, fin: finnIds.has(p.playerId) });
-    out.leaders = {
-      points: (pts.data || []).map(sk),
-      goals: (goals.data || []).map(sk),
-      goalies: (gks.data || []).map((p) => ({ id: p.playerId, name: p.goalieFullName, team: lastTeam(p.teamAbbrevs), gp: p.gamesPlayed, w: p.wins, svp: p.savePct, gaa: p.goalsAgainstAverage, so: p.shutouts, fin: finnIds.has(p.playerId) })),
-    };
+    out.skaters = (sk.data || []).filter((p) => p.gamesPlayed > 0).map((p) => ({
+      id: p.playerId, name: p.skaterFullName, team: lastTeam(p.teamAbbrevs), pos: p.positionCode,
+      gp: p.gamesPlayed, g: p.goals ?? 0, a: p.assists ?? 0, p: p.points ?? 0, pm: p.plusMinus ?? 0, pim: p.penaltyMinutes ?? 0,
+      fin: finnIds.has(p.playerId) || undefined,
+    }));
+    const goalies = (gk.data || []).filter((p) => p.gamesPlayed > 0);
+    // Liigan keskimääräinen torjuntaprosentti → GSAA (torjunnat yli keskitason) = torjunnat − laukaukset × keskitaso
+    const totSa = goalies.reduce((a, p) => a + (p.shotsAgainst || 0), 0);
+    const totSv = goalies.reduce((a, p) => a + (p.saves || 0), 0);
+    const lgSv = totSa ? totSv / totSa : 0.9;
+    out.goalies = goalies.map((p) => ({
+      id: p.playerId, name: p.goalieFullName, team: lastTeam(p.teamAbbrevs),
+      gp: p.gamesPlayed, gs: p.gamesStarted, w: p.wins ?? 0, l: p.losses ?? 0, otl: p.otLosses ?? 0,
+      svp: p.savePct, gaa: p.goalsAgainstAverage, ga: p.goalsAgainst ?? 0, sa: p.shotsAgainst ?? 0, sv: p.saves ?? 0, so: p.shutouts ?? 0,
+      gsaa: p.shotsAgainst != null && p.saves != null ? Math.round((p.saves - p.shotsAgainst * lgSv) * 10) / 10 : null,
+      fin: finnIds.has(p.playerId) || undefined,
+    }));
+    out.leagueSvp = Math.round(lgSv * 10000) / 10000;
   } catch (e) {
-    errors.push('nhl.leaders: ' + e.message);
-    out.leaders = prev?.leaders;
+    errors.push('nhl.skaters: ' + e.message);
+    out.skaters = prev?.skaters;
+    out.goalies = prev?.goalies;
+    out.leagueSvp = prev?.leagueSvp;
   }
 
   // 6) Jokaisen joukkueen edellinen ja seuraava peli (käyttäjä voi valita minkä tahansa suosikiksi)
