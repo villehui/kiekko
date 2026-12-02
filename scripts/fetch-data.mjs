@@ -103,20 +103,30 @@ async function fetchNhl(prev) {
   const out = {};
   const errors = [];
 
-  // 1) Tulokset: kolme viimeisintä päivää (USA:n itärannikon aikaa) + tänään
+  // 1) Tulokset: kolme viimeisintä päivää + huominen (USA:n itärannikon aikaa)
   try {
     const dates = [dateIn('America/New_York', 0), dateIn('America/New_York', -1), dateIn('America/New_York', -2)];
+    const tomorrow = dateIn('America/New_York', 1);
     const byDate = {};
-    for (const dt of dates) {
-      const s = await getJSON(`${NHL_WEB}/v1/score/${dt}`);
-      byDate[dt] = (s.games || []).map(slimNhlGame);
+    for (const dt of [tomorrow, ...dates]) {
+      try {
+        const s = await getJSON(`${NHL_WEB}/v1/score/${dt}`);
+        byDate[dt] = (s.games || []).map(slimNhlGame);
+      } catch (e) {
+        if (dt !== tomorrow) throw e; // huomisen puuttuminen ei estä muuta
+        byDate[dt] = [];
+      }
     }
     const finishedDates = dates.filter((dt) => byDate[dt].some((g) => g.final));
     const latest = finishedDates[0];
-    out.results = latest ? { date: latest, games: byDate[latest].filter((g) => g.final || g.live) } : { date: null, games: [] };
-    out.recentFinals = finishedDates.slice(0, 2).flatMap((dt) => byDate[dt].filter((g) => g.final));
-    // Tulevat: tämän päivän pelit joita ei ole vielä pelattu
-    out.upcoming = dates
+    // Kahden viimeisimmän pelipäivän päättyneet pelit + käynnissä olevat (sovellus ryhmittelee päivittäin)
+    const twoDays = finishedDates.slice(0, 2);
+    out.results = latest
+      ? { date: latest, games: dates.flatMap((dt) => byDate[dt].filter((g) => (g.final && twoDays.includes(dt)) || g.live)) }
+      : { date: null, games: [] };
+    out.recentFinals = twoDays.flatMap((dt) => byDate[dt].filter((g) => g.final));
+    // Tulevat: kesken olevat ja pelaamattomat pelit tältä päivältä ja huomiselta
+    out.upcoming = [...dates, tomorrow]
       .flatMap((dt) => byDate[dt])
       .filter((g) => !g.final)
       .sort((a, b) => a.start.localeCompare(b.start));

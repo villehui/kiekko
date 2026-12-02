@@ -660,7 +660,7 @@
     dates.forEach((d, i) => {
       const recent = usDateLabel(d) === 'Viime yön pelit';
       const label = i === 0 && recent ? 'Viime yön pelit'
-        : i === 1 && recent && d === dayBefore(dates[0]) ? `Edellisen yön pelit <span>· ${fmtUS(d)} (USA:n aikaa)</span>`
+        : i === 1 && usDateLabel(dates[0]) === 'Viime yön pelit' && d === dayBefore(dates[0]) ? `Edellisen yön pelit <span>· ${fmtUS(d)} (USA:n aikaa)</span>`
         : `Pelit ${fmtUS(d)} <span>· USA:n aikaa</span>`;
       h += `<div class="date-h">${label}</div>` + byDate[d].sort(favSort).map(nhlGameCard).join('');
     });
