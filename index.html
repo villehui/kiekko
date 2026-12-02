@@ -648,14 +648,23 @@
     const all = [...(r?.games || []), ...(DATA.nhl?.upcoming || [])].filter((g) => !seen.has(g.id) && seen.add(g.id)).map(liveNhl);
     const favSort = (a, b) => (isFavNhl(b.home.abbrev) || isFavNhl(b.away.abbrev)) - (isFavNhl(a.home.abbrev) || isFavNhl(a.away.abbrev));
     const liveNow = all.filter((g) => g.live).sort(favSort);
-    const nightDone = all.filter((g) => g.final && g.date === r?.date).sort(favSort);
-    const doneNow = all.filter((g) => g.final && g.date !== r?.date).sort(favSort);
     const future = all.filter((g) => !g.live && !g.final).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+    // Päättyneet pelit ryhmitellään pelipäivän mukaan, uusin ensin
+    const byDate = {};
+    for (const g of all.filter((x) => x.final)) (byDate[g.date || r?.date || ''] ||= []).push(g);
+    const dates = Object.keys(byDate).sort().reverse();
+    const fmtUS = (ymd) => new Intl.DateTimeFormat('fi-FI', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: 'UTC' }).format(new Date(ymd + 'T12:00:00Z'));
+    const dayBefore = (ymd) => new Date(Date.parse(ymd + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
     let h = '';
-    if (nightDone.length) h += `<div class="date-h">${usDateLabel(r.date)}</div>` + nightDone.map(nhlGameCard).join('');
-    else if (!liveNow.length && !doneNow.length) h += '<div class="card empty">Ei tuoreita tuloksia.</div>';
-    if (liveNow.length) h = `<div class="date-h"><span class="live-dot"></span>Käynnissä nyt</div>` + liveNow.map(nhlGameCard).join('') + h;
-    if (doneNow.length) h += `<div class="date-h">Juuri päättyneet</div>` + doneNow.map(nhlGameCard).join('');
+    if (liveNow.length) h += `<div class="date-h"><span class="live-dot"></span>Käynnissä nyt</div>` + liveNow.map(nhlGameCard).join('');
+    dates.forEach((d, i) => {
+      const recent = usDateLabel(d) === 'Viime yön pelit';
+      const label = i === 0 && recent ? 'Viime yön pelit'
+        : i === 1 && recent && d === dayBefore(dates[0]) ? `Edellisen yön pelit <span>· ${fmtUS(d)} (USA:n aikaa)</span>`
+        : `Pelit ${fmtUS(d)} <span>· USA:n aikaa</span>`;
+      h += `<div class="date-h">${label}</div>` + byDate[d].sort(favSort).map(nhlGameCard).join('');
+    });
+    if (!h) h += '<div class="card empty">Ei tuoreita tuloksia.</div>';
     if (future.length) h += `<div class="date-h">Seuraavat pelit <span>· Suomen aikaa</span></div>` + future.slice(0, 16).map(nhlGameCard).join('');
     h += '<div class="legend">ja = jatkoaika · vl = voittolaukaukset · Suomen lippu = suomalainen maalintekijä</div>';
     return h;
