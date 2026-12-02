@@ -490,10 +490,13 @@
       const season = DATA.liiga?.season || '';
       const res = await fetch(`${LIVE_API}/live?liiga=${c.liiga.map((g) => g.id).join(',')}&season=${season}`, { cache: 'no-store' });
       const j = await res.json();
-      const goalsBefore = snapshotScores();
+      // Jos edellisestä onnistuneesta hausta on yli 2 min (sovellus oli taustalla tai kiinni),
+      // tilanne vain päivitetään eikä välissä tulleista maaleista ilmoiteta jälkikäteen.
+      const fresh = LIVE.lastOk && Date.now() - LIVE.lastOk < 120000;
+      const goalsBefore = fresh ? snapshotScores() : new Map();
       for (const g of j.nhl || []) LIVE.nhl.set(g.id, g);
       for (const g of j.liiga || []) LIVE.liiga.set(g.id, g);
-      LIVE.fetched = j.fetched;
+      LIVE.fetched = j.fetched; LIVE.lastOk = Date.now();
       const after = liveCandidates();
       LIVE.ok = after.nhl.some((g) => g.live) || after.liiga.some((g) => g.live); // "Live" vain, kun jokin peli oikeasti käynnissä
       announceGoals(goalsBefore, j);
@@ -524,7 +527,8 @@
       if (isFavLiiga(g.home.name) && (g.home.goals ?? 0) > b.h) msgs.push({ text: `🚨 MAALI! ${g.home.name} ${g.home.goals}–${g.away.goals} ${g.away.name}`, id: 'l' + g.id });
       if (isFavLiiga(g.away.name) && (g.away.goals ?? 0) > b.a) msgs.push({ text: `🚨 MAALI! ${g.home.name} ${g.home.goals}–${g.away.goals} ${g.away.name}`, id: 'l' + g.id });
     }
-    msgs.forEach((m, i) => setTimeout(() => toast(m.text, m.id), i * 3500));
+    // Enintään kaksi ilmoitusta kerralla, ettei tule ilmoitusputkea
+    msgs.slice(0, 2).forEach((m, i) => setTimeout(() => toast(m.text, m.id), i * 3500));
   }
   function toast(text, gameId) {
     const t = $('#toast'); t.textContent = text; t.classList.add('show');
@@ -533,7 +537,7 @@
     if (card) { card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
     try { navigator.vibrate?.(200); } catch {}
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollLive(); else clearTimeout(LIVE.timer); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollLive(); else { clearTimeout(LIVE.timer); LIVE.timer = null; } });
   function updateHeader() {
     if (!DATA) return;
     const liveTxt = LIVE.ok ? '<span class="live-dot"></span>Live päällä · ' : '';
