@@ -141,6 +141,9 @@ async function fetchLiigaGame(season, id) {
     name: t?.teamName || '?',
     goals: t?.goals ?? null,
     logo: t?.logos?.darkBg || t?.logos?.lightBg || null,
+    xg: t?.expectedGoals ?? null,
+    pp: t?.powerplayInstances ?? null,
+    ppg: t?.powerplayGoals ?? null,
     events: (t?.goalEvents || []).map((e) => ({
       period: e.period, time: e.gameTime,
       name: e.scorerPlayer ? `${e.scorerPlayer.firstName} ${e.scorerPlayer.lastName}` : '',

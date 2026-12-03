@@ -170,6 +170,10 @@
   .goal .ast { color: var(--muted); font-size: 12px; display: block; }
   .goal .sc { font-weight: 800; font-variant-numeric: tabular-nums; }
   .goal.away { }
+  .gstats { display: grid; grid-template-columns: 1fr auto 1fr; gap: 2px 8px; margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .gstats .v { font-weight: 800; text-align: center; }
+  .gstats .v.better { color: var(--ice); }
+  .gstats .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; text-align: center; align-self: center; }
   .tap-hint { text-align: center; color: var(--muted); font-size: 11px; margin-top: 6px; }
   .game.open .tap-hint { display: none; }
   .fin-flag { display: inline-block; width: 16px; height: 11px; border-radius: 2px; vertical-align: -1px; margin-left: 4px;
@@ -636,8 +640,18 @@
         <div class="score">${mid}</div>
         <div class="team right ${aw ? 'winner' : done ? 'loser' : ''}">${img(nhlLogo(g.away.abbrev), g.away.abbrev)}<span class="nm">${esc(g.away.name || g.away.abbrev)}</span></div>
       </div>
+      ${done || g.live ? statRows([['Laukaukset', g.home.sog, g.away.sog]]) : ''}
       ${goalsHtml ? `<div class="goals">${goalsHtml}</div><div class="tap-hint">Napauta: maalintekijät</div>` : ''}
     </div>`;
+  }
+  // Tilastorivi ottelukorttiin: [otsikko, koti, vieras, isompi parempi?]
+  function statRows(rows) {
+    const r = rows.filter((x) => x[1] != null && x[2] != null);
+    if (!r.length) return '';
+    return `<div class="gstats">${r.map(([k, h, a, hn, an]) => {
+      const hv = hn ?? h, av = an ?? a;
+      return `<span class="v ${hv > av ? 'better' : ''}">${h}</span><span class="k">${k}</span><span class="v ${av > hv ? 'better' : ''}">${a}</span>`;
+    }).join('')}</div>`;
   }
   const finnIdSet = () => {
     if (!DATA._finnIds) DATA._finnIds = new Set([...(DATA.nhl?.finnsSeason?.skaters || []), ...(DATA.nhl?.finnsSeason?.goalies || [])].map((p) => p.id));
@@ -803,6 +817,10 @@
         <div class="score">${mid}</div>
         <div class="team right ${aw ? 'winner' : done ? 'loser' : ''}">${img(g.away.logo, g.away.name)}<span class="nm">${esc(g.away.name)}</span></div>
       </div>
+      ${done || g.live ? statRows([
+        ['Maaliodottama', g.home.xg != null ? g.home.xg.toFixed(2) : null, g.away.xg != null ? g.away.xg.toFixed(2) : null, g.home.xg, g.away.xg],
+        ['Ylivoima', g.home.pp != null ? `${g.home.ppg ?? 0}/${g.home.pp}` : null, g.away.pp != null ? `${g.away.ppg ?? 0}/${g.away.pp}` : null, g.home.ppg, g.away.ppg],
+      ]) : ''}
       ${goalsHtml ? `<div class="goals">${goalsHtml}</div><div class="tap-hint">Napauta: maalintekijät</div>` : ''}
     </div>`;
   }

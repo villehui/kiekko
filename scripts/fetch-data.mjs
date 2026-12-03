@@ -299,6 +299,9 @@ function slimLiigaGame(g) {
     name: t?.teamName || t?.teamPlaceholder || '?',
     goals: t?.goals ?? null,
     logo: t?.logos?.darkBg || t?.logos?.lightBg || null,
+    xg: t?.expectedGoals ?? null,        // maaliodottama
+    pp: t?.powerplayInstances ?? null,   // ylivoimat
+    ppg: t?.powerplayGoals ?? null,      // ylivoimamaalit
     events: (t?.goalEvents || [])
       .filter((e) => e)
       .map((e) => ({
