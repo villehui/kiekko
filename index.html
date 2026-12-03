@@ -640,17 +640,17 @@
         <div class="score">${mid}</div>
         <div class="team right ${aw ? 'winner' : done ? 'loser' : ''}">${img(nhlLogo(g.away.abbrev), g.away.abbrev)}<span class="nm">${esc(g.away.name || g.away.abbrev)}</span></div>
       </div>
-      ${done || g.live ? statRows([['Laukaukset', g.home.sog, g.away.sog]]) : ''}
+      ${done || g.live ? statRows([['Laukaukset', g.home.sog, g.away.sog]], false) : ''}
       ${goalsHtml ? `<div class="goals">${goalsHtml}</div><div class="tap-hint">Napauta: maalintekijät</div>` : ''}
     </div>`;
   }
   // Tilastorivi ottelukorttiin: [otsikko, koti, vieras, isompi parempi?]
-  function statRows(rows) {
+  function statRows(rows, highlight = true) {
     const r = rows.filter((x) => x[1] != null && x[2] != null);
     if (!r.length) return '';
     return `<div class="gstats">${r.map(([k, h, a, hn, an]) => {
       const hv = hn ?? h, av = an ?? a;
-      return `<span class="v ${hv > av ? 'better' : ''}">${h}</span><span class="k">${k}</span><span class="v ${av > hv ? 'better' : ''}">${a}</span>`;
+      return `<span class="v ${highlight && hv > av ? 'better' : ''}">${h}</span><span class="k">${k}</span><span class="v ${highlight && av > hv ? 'better' : ''}">${a}</span>`;
     }).join('')}</div>`;
   }
   const finnIdSet = () => {
