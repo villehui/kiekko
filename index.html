@@ -820,7 +820,7 @@
       ${done || g.live ? statRows([
         ['Maaliodottama', g.home.xg != null ? g.home.xg.toFixed(2) : null, g.away.xg != null ? g.away.xg.toFixed(2) : null, g.home.xg, g.away.xg],
         ['Ylivoima', g.home.pp != null ? `${g.home.ppg ?? 0}/${g.home.pp}` : null, g.away.pp != null ? `${g.away.ppg ?? 0}/${g.away.pp}` : null, g.home.ppg, g.away.ppg],
-      ]) : ''}
+      ], false) : ''}
       ${goalsHtml ? `<div class="goals">${goalsHtml}</div><div class="tap-hint">Napauta: maalintekijät</div>` : ''}
     </div>`;
   }
