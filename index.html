@@ -383,7 +383,8 @@
   const nhlName = (ab) => NHL_NAMES_FI[ab] || ab || '';
   const posFi = (p) => ({ C: 'KH', L: 'VL', R: 'OL', D: 'P', G: 'MV' }[p] || p || '');
   const pm = (n) => n > 0 ? '+' + n : String(n ?? 0);
-  const svp = (x) => x == null ? '–' : (x >= 1 ? x.toFixed(1) : (x * 100).toFixed(1)) + ' %';
+  // Torjuntaprosentti tulee joko osuutena (0,912) tai prosenttina (91,2). Osuus ≤ 1 kerrotaan sadalla (1,0 = 100 %).
+  const svp = (x) => x == null ? '–' : (x <= 1 ? x * 100 : x).toFixed(1) + ' %';
   const isFavNhl = (ab) => FAVS.nhl.includes(ab);
   const isFavLiiga = (name) => FAVS.liiga.includes(name);
   const favLiigaGame = (g) => isFavLiiga(g.home.name) || isFavLiiga(g.away.name);
