@@ -1,40 +1,71 @@
 # Kiekkokeskus 🏒
 
-Puhelimelle tehty jääkiekkosivu: NHL- ja Liiga-tulokset, suomalaisten tilastot, sarjataulukot, pistepörssit ja uutiset suomeksi. Suosikit: **Kärpät, Carolina Hurricanes ja Florida Panthers**.
+Puhelimelle tehty jääkiekkosovellus: NHL:n ja Liigan tulokset, live-ottelut, suomalaisten NHL-tilastot, sarjataulukot, pelaajatilastot ja jääkiekkouutiset suomeksi.
 
-Data päivittyy automaattisesti neljä kertaa päivässä (klo 6.35, 9.20, 16.10 ja 21.55). Cloudflare Worker käynnistää päivitykset täsmällisesti, ja GitHub Actions hakee datan. Sivu julkaistaan ilmaiseksi GitHub Pagesissa. Käynnissä olevat ottelut päivittyvät sovellukseen noin 30 sekunnin välein Cloudflare Workerin kautta.
+**Sovellus:** https://villehui.github.io/kiekko/
 
-Live-seurannan, täsmällisten päivitysten ja kävijäseurannan käyttöönotto: katso **OHJE-LIVE.md**.
+Epävirallinen harrasteprojekti, ei yhteydessä NHL:ään tai Liigaan. Toimivuutta tai ylläpitoa ei luvata.
 
-## Käyttöönotto (n. 15 min, tietokoneella helpoin)
+## Ominaisuudet
 
-1. **Luo GitHub-tili** osoitteessa https://github.com, jos sinulla ei vielä ole tiliä.
-2. **Luo uusi repository:** oikean yläkulman **+** → *New repository*. Anna nimeksi esim. `kiekko`, valitse **Public** ja paina *Create repository*. GitHub Pages on ilmainen julkisille repoille.
-3. **Lataa tiedostot:** valitse uuden repon sivulla *uploading an existing file*. Pura zip omalla koneellasi ja raahaa **kaikki tiedostot ja kansiot** sivulle, myös `.github`-kansio.
-   - Jos `.github`-kansio ei siirry raahaamalla (piilokansio), luo se käsin: valitse *Add file → Create new file*, kirjoita nimeksi `.github/workflows/paivita.yml` ja liitä sisällöksi saman niminen tiedosto zipistä.
-   - Paina lopuksi *Commit changes*.
-4. **Ota sivu käyttöön:** valitse *Settings → Pages*. Valitse kohtaan **Source** vaihtoehto **GitHub Actions**.
-5. **Aja päivitys ensimmäisen kerran:** valitse *Actions*-välilehti → *Päivitä kiekkodata* → **Run workflow**. Ajo kestää noin minuutin.
-6. **Avaa sivu:** osoite on muotoa `https://KÄYTTÄJÄNIMI.github.io/kiekko/`. Löydät sen myös kohdasta *Settings → Pages*.
+- **Omat:** käyttäjän valitsemat suosikkijoukkueet (edellinen ja seuraava peli, 5 viimeisintä), käynnissä olevat ottelut, suomalaiset sankarit ja tuoreimmat uutiset.
+- **NHL:** tulokset maalintekijöineen ja laukausmäärineen, suomalaisten tilastot (viimeisin peli ja koko kausi), sarjataulukko, pelaajatilastot hakuineen ja maalivahtitaulukko (lajiteltavissa, mukana GSAA).
+- **Liiga:** tulokset maalintekijöineen, maaliodottama ja ylivoima, sarjataulukko sekä kenttäpelaajien tilastot hakuineen.
+- **Joukkuenäkymä:** joukkuetta napauttamalla viimeiset pelit, pistepörssin kärki ja maalivahdit.
+- **Live:** käynnissä olevat ottelut päivittyvät noin 30 sekunnin välein, ja suosikkien sekä suomalaisten maaleista tulee ilmoitus.
+- **Uutiset:** jääkiekko-otsikot Yleltä ja Google Uutisista, suodatus omien suosikkien mukaan.
+- **Suosikit** tallentuvat käyttäjän laitteelle (localStorage). Tunnuksia ei tarvita, eikä henkilötietoja kerätä.
+- Asennettavissa puhelimeen sovellukseksi (PWA).
 
-## Puhelimen aloitusnäytölle
+## Arkkitehtuuri
 
-- **iPhone (Safari):** avaa sivu → Jaa-painike → *Lisää Koti-valikkoon*.
-- **Android (Chrome):** avaa sivu → ⋮-valikko → *Lisää aloitusnäytölle* tai *Asenna sovellus*.
+```
+NHL- ja Liiga-rajapinnat, RSS-syötteet
+        │
+        ▼
+GitHub Actions: scripts/fetch-data.mjs ──► data/data.json (commit repoon)
+        │                                      │
+        │  käynnistää                          ▼
+Cloudflare Worker (ajastus)             GitHub Pages julkaisee sivun
+        │
+        └─ /live ◄── sovellus kysyy käynnissä olevien pelien tilanteen 30 s välein
+```
 
-Sen jälkeen sivu aukeaa kuin oma sovellus, ilman selaimen palkkeja.
+- **Datapäivitys** (`.github/workflows/paivita.yml`): hakee datan, tallentaa sen repoon ja julkaisee sivun GitHub Pagesiin. Jos jokin lähde ei vastaa, sen osion edellinen data säilyy.
+- **Ajastus:** Cloudflare Worker käynnistää päivityksen Suomen aikaa klo **6.35, 7.45, 8.30, 9.20, 16.10 ja 21.55**. Kesä- ja talviaika huomioidaan automaattisesti. Workflow'ssa on lisäksi GitHubin oma varalla oleva ajastus, joka on usein myöhässä.
+- **Live:** Worker (`cloudflare/worker.js`) hakee käynnissä olevien pelien tilanteen NHL:ltä ja Liigalta ja pitää vastauksen 20 s välimuistissa.
+- **Sovellus** (`index.html`): yksi sivu ilman kirjastoja. Se tarkistaa uuden datan itse, kun se tulee näkyviin, ja 5 minuutin välein ollessaan auki.
+- **Kävijäseuranta:** Cloudflare Web Analytics, ei evästeitä.
 
-## Muokkaaminen
+## Tiedostot
 
-- **Asetukset** (Workerin osoite, kävijäseurannan token, päivitysajat): tiedosto `asetukset.js`.
+| Tiedosto | Sisältö |
+|---|---|
+| `index.html` | Koko sovellus: ulkoasu ja toiminnallisuus |
+| `asetukset.js` | Workerin osoite, kävijäseurannan token ja päivitysajat |
+| `scripts/fetch-data.mjs` | Datanhaku (Node 20+, ei riippuvuuksia). Oletussuosikit ja uutislähteet `CONFIG`-osiossa |
+| `data/data.json` | Haettu data. Päivitystyö kirjoittaa tämän, älä muokkaa käsin |
+| `cloudflare/worker.js` | Cloudflare Workerin koodi (live ja ajastus). Kopio, varsinainen ajossa oleva versio on Cloudflaressa |
+| `.github/workflows/paivita.yml` | Datapäivitys ja julkaisu |
+| `manifest.webmanifest`, `sw.js`, `icons/` | Puhelimeen asennettavuus |
 
-- **Suosikkijoukkueet:** muuta tiedoston `scripts/fetch-data.mjs` alussa olevaa `CONFIG`-osiota. NHL-joukkueet merkitään lyhenteillä (esim. `CAR`, `FLA`, `TOR`), Liiga-joukkue nimellä (esim. `Kärpät`). Muuta suosikkien korostusvärejä tarvittaessa tiedoston `index.html` kohdassa `ACCENT`.
-- **Uutislähteet:** lisää RSS-syötteitä samaan `CONFIG`-osioon (`newsFeeds`).
-- **Päivitysajat:** muuta tiedostoa `.github/workflows/paivita.yml`. Ajat ovat UTC-aikaa.
+## Ylläpito
 
-## Hyvä tietää
+- **Päivitysaikojen muuttaminen:** muuta `UPDATE_TIMES` tiedostossa `cloudflare/worker.js`, julkaise Worker uudelleen ja päivitä samat ajat `asetukset.js`-tiedoston kohtaan `paivitysajat`. Ajat ovat Suomen aikaa, ja minuuttien täytyy olla viidellä jaollisia, koska Worker herää 5 minuutin välein.
+- **Workerin päivitys:** kun `cloudflare/worker.js` muuttuu, liitä uusi koodi Cloudflaressa kohtaan **Workers & Pages → kiekko-live → Edit code** ja paina **Deploy**. Repossa oleva tiedosto ei päivity Cloudflareen itsestään.
+- **Workerin asetukset Cloudflaressa:**
+  - Secret `GITHUB_TOKEN`: GitHubin fine-grained token, vain kiekko-repo, oikeus *Actions: Read and write*
+  - Text `GITHUB_REPO`: `villehui/kiekko`
+  - Cron Trigger: `*/5 * * * *`
+- **GitHub-tokenin vanheneminen:** kun token vanhenee, ajastetut päivitykset loppuvat. Uusi token tehdään GitHubissa kohdassa *Settings → Developer settings → Personal access tokens → Fine-grained tokens*, ja se vaihdetaan Workerin `GITHUB_TOKEN`-salaisuudeksi.
+- **Vianetsintä:**
+  - `https://kiekko-live.huikariville.workers.dev/check` kertoo, ovatko Workerin asetukset ja token kunnossa.
+  - Datapäivityksen virheet näkyvät GitHubin Actions-välilehdellä ja `data.json`-tiedoston kentässä `errors`.
+  - Jos julkaisu kaatuu GitHubin tilapäiseen häiriöön, aja päivitys uudelleen: *Actions → Päivitä kiekkodata → Run workflow*.
 
-- NHL:n ja Liigan rajapinnat ovat samoja, joita nhl.com ja liiga.fi käyttävät. Niillä ei ole virallista dokumentaatiota, joten ne voivat joskus muuttua. Jos jokin osio ei päivity, edellinen data jää näkyviin, ja virheet näkyvät Actions-ajon lokissa ja `data.json`-tiedoston kentässä `errors`.
-- Liigan pelaajatilastoissa ovat mukana kenttäpelaajat. Maalivahdit eivät ole tällä hetkellä mukana.
-- Uutisista näytetään otsikko ja lyhyt ingressi. Juttu avautuu alkuperäiselle sivulle.
-- GitHub voi viivästyttää ajastettuja ajoja 5–30 minuuttia ruuhka-aikoina.
+## Rajoitukset
+
+- NHL:n ja Liigan rajapinnat ovat samoja, joita nhl.com ja liiga.fi käyttävät. Niillä ei ole virallista dokumentaatiota, joten ne voivat muuttua ilman ennakkovaroitusta.
+- Liigan avoimessa datassa ei ole maalivahtien tilastoja eikä laukausmääriä.
+- NHL:n avoimessa datassa ei ole maaliodottamaa (xG). Maalivahdeille näytetään sen tilalla GSAA, eli torjunnat yli liigan keskitason.
+- Cloudflaren ilmainen Worker sallii 100 000 kutsua vuorokaudessa. Jos raja ylittyy, live-päivitykset lakkaavat loppupäiväksi, mutta muu sovellus toimii.

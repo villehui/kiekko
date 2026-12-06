@@ -4,8 +4,9 @@
 // 1) GET /live  – palauttaa käynnissä olevien / tämän päivän otteluiden tilanteen (NHL + Liiga)
 //    tiiviinä JSONina. Vastaus pidetään välimuistissa 20 s, joten NHL:n ja Liigan palvelimia
 //    kuormitetaan yhtä vähän riippumatta siitä, montako käyttäjää sivulla on.
-// 2) Ajastus – käynnistää GitHubin päivitystyön täsmälleen Suomen aikaa klo 6.35, 9.20, 16.10 ja 21.55
-//    (kesä- ja talviaika huomioidaan automaattisesti).
+// 2) Ajastus – käynnistää GitHubin päivitystyön täsmälleen Suomen aikaa UPDATE_TIMES-listan aikoina
+//    (kesä- ja talviaika huomioidaan automaattisesti). Pidä samoina kuin asetukset.js:n paivitysajat.
+// Lisäksi: GET /status (Workerin kello ja päivitysajat), GET /check (asetusten ja tokenin tarkistus).
 //
 // Tarvittavat asetukset Cloudflaren hallintapaneelissa:
 //   - Secret  GITHUB_TOKEN   = GitHubin fine-grained token (vain tämä repo, Actions: Read and write)

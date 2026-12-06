@@ -35,7 +35,7 @@ async function getJSON(url, tries = 3) {
   for (let i = 0; i < tries; i++) {
     try {
       const res = await fetch(url, {
-        headers: { 'User-Agent': 'kiekkosivu/1.0 (henkilokohtainen harrastesivu)', Accept: 'application/json' },
+        headers: { 'User-Agent': 'kiekkokeskus/1.0 (henkilokohtainen harrastesivu)', Accept: 'application/json' },
         redirect: 'follow',
       });
       if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
@@ -49,7 +49,7 @@ async function getJSON(url, tries = 3) {
 }
 
 async function getText(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 kiekkosivu/1.0' }, redirect: 'follow' });
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 kiekkokeskus/1.0' }, redirect: 'follow' });
   if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
   return res.text();
 }
