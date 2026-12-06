@@ -288,7 +288,7 @@
   const TZ = 'Europe/Helsinki';
   const CFG = window.KIEKKO_ASETUKSET || {};
   const LIVE_API = (CFG.liveApi || '').replace(/\/+$/, '');
-  const UPDATE_TIMES = CFG.paivitysajat || ['06:35', '09:20', '16:10', '21:55'];
+  const UPDATE_TIMES = CFG.paivitysajat || ['06:35', '07:45', '08:30', '09:20', '16:10', '21:55'];
   if (CFG.analyticsToken) {
     const sc = document.createElement('script');
     sc.defer = true;
@@ -1132,12 +1132,31 @@
     pollLive();
   }
 
+  // Uuden datan haku taustalla: kun sovellus tulee näkyviin ja 5 min välein sen ollessa auki.
+  // 'no-cache' = selain kysyy palvelimelta, onko tiedosto muuttunut; jos ei, mitään ei ladata uudelleen.
+  let lastDataCheck = Date.now();
+  async function checkForUpdate() {
+    if (!DATA || document.hidden) return;
+    lastDataCheck = Date.now();
+    try {
+      const res = await fetch('data/data.json', { cache: 'no-cache' });
+      const j = await res.json();
+      if (j.updated && j.updated > DATA.updated) {
+        DATA = j;
+        for (const t of DATA.nhl?.standings || []) NHL_NAMES_FI[t.abbrev] = t.short || t.name;
+        updateHeader();
+        render(true);
+      }
+    } catch {}
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastDataCheck > 60000) checkForUpdate(); });
+
   const setHdr = () => document.documentElement.style.setProperty('--hdr', $('header.top').offsetHeight + 'px');
   window.addEventListener('resize', setHdr); new ResizeObserver(setHdr).observe($('header.top'));
   fromHash();
   render();
   load();
-  setInterval(() => { updateHeader(); if (!LIVE.timer && !document.hidden) pollLive(); }, 60000);
+  setInterval(() => { updateHeader(); if (!LIVE.timer && !document.hidden) pollLive(); if (Date.now() - lastDataCheck > 5 * 60000) checkForUpdate(); }, 60000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>

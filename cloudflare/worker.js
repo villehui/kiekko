@@ -12,7 +12,7 @@
 //   - Variable GITHUB_REPO   = esim. villehui/kiekko
 //   - Cron Trigger: */5 * * * *
 
-const UPDATE_TIMES = ['06:35', '09:20', '16:10', '21:55']; // Suomen aikaa
+const UPDATE_TIMES = ['06:35', '07:45', '08:30', '09:20', '16:10', '21:55']; // Suomen aikaa (7.45 ja 8.30: myöhäiset NHL-pelit)
 const WORKFLOW_FILE = 'paivita.yml';
 const CACHE_SECONDS = 20;
 const UA = 'kiekkokeskus-live/1.0 (harrasteprojekti)';

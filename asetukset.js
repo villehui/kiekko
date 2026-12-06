@@ -7,5 +7,5 @@ window.KIEKKO_ASETUKSET = {
   analyticsToken: '5a288d6d832240fd960fca51b444378f',
 
   // Päivitysajat Suomen aikaa – pidä samoina kuin Workerin UPDATE_TIMES.
-  paivitysajat: ['06:35', '09:20', '16:10', '21:55'],
+  paivitysajat: ['06:35', '07:45', '08:30', '09:20', '16:10', '21:55'],
 };
