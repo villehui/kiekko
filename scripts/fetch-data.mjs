@@ -458,11 +458,12 @@ async function fetchWm20(prev) {
           names.set(String(p.id), name);
           const st = p.stats || {};
           if (!st.gamesPlayed) continue;
-          if (p.position === 'G' && st.goalkeeping) {
+          const isGk = st.goalkeeping || ['G', 'GK', 'GOALIE', 'GOALKEEPER'].includes(String(p.position || '').toUpperCase());
+          if (isGk && st.goalkeeping) {
             const gk = st.goalkeeping;
             goalies.push({ id: p.id, name, team, gp: st.gamesPlayed, sv: gk.saves ?? 0, ga: gk.goalsAgainst ?? 0, gaa: gk.goalsAgainstAverage ?? null,
               svp: gk.savePct ?? null, so: gk.shutouts ?? 0, min: gk.minutesPlayed ?? null });
-          } else if (p.position !== 'G') {
+          } else if (!isGk) {
             skaters.push({ id: p.id, name, team, pos: p.position, gp: st.gamesPlayed, g: st.goals ?? 0, a: st.assists ?? 0, p: st.points ?? 0,
               pm: st.plusMinus ?? 0, pim: st.penaltyMinutes ?? 0, sog: st.shots ?? 0 });
           }
