@@ -461,8 +461,11 @@ async function fetchWm20(prev) {
           const isGk = st.goalkeeping || ['G', 'GK', 'GOALIE', 'GOALKEEPER'].includes(String(p.position || '').toUpperCase());
           if (isGk && st.goalkeeping) {
             const gk = st.goalkeeping;
+            // Peliaika tulee muodossa "60:00" → minuutteina; pelkkänä varamaalivahtina olleet jätetään pois
+            const mp = typeof gk.minutesPlayed === 'string' ? (([m, sec]) => (+m || 0) + (+sec || 0) / 60)(gk.minutesPlayed.split(':')) : (gk.minutesPlayed ?? null);
+            if (mp === 0) continue;
             goalies.push({ id: p.id, name, team, gp: st.gamesPlayed, sv: gk.saves ?? 0, ga: gk.goalsAgainst ?? 0, gaa: gk.goalsAgainstAverage ?? null,
-              svp: gk.savePct ?? null, so: gk.shutouts ?? 0, min: gk.minutesPlayed ?? null });
+              svp: gk.savePct ?? null, so: gk.shutouts ?? 0, min: mp == null ? null : Math.round(mp) });
           } else if (!isGk) {
             skaters.push({ id: p.id, name, team, pos: p.position, gp: st.gamesPlayed, g: st.goals ?? 0, a: st.assists ?? 0, p: st.points ?? 0,
               pm: st.plusMinus ?? 0, pim: st.penaltyMinutes ?? 0, sog: st.shots ?? 0 });
