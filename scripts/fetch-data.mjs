@@ -21,6 +21,16 @@ const CONFIG = {
     'sport', 'jukurit', 'k-espoo', 'kiekko-espoo', 'jokerit', 'maalivah', 'pudotuspel', 'runkosarj'],
 };
 
+// U20 MM-kisat (väliaikainen). Haku lopetetaan stopFetchAfter-ajan jälkeen, jotta turhia
+// rajapintakutsuja ei tehdä kisojen päätyttyä; hideAfter-ajan jälkeen data poistetaan kokonaan.
+const WM20 = {
+  tournamentId: 781,
+  name: 'U20 MM 2027',
+  stopFetchAfter: '2027-01-06T12:00:00+02:00', // finaali 5.1. (Pohjois-Amerikan aikaa), aamun päivitykset ehtivät mukaan
+  hideAfter: '2027-01-09T00:00:00+02:00',      // välilehti näkyy 8.1. asti
+};
+const IIHF = process.env.IIHF_BASE || 'https://game-center-api.iihf.com/game-center';
+
 const NHL_WEB = process.env.NHL_WEB_BASE || 'https://api-web.nhle.com';
 const NHL_STATS = process.env.NHL_STATS_BASE || 'https://api.nhle.com/stats/rest';
 const LIIGA = process.env.LIIGA_BASE || 'https://liiga.fi/api/v2';
@@ -411,6 +421,96 @@ function helsinkiDate(iso) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Helsinki', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
 }
 
+// ---- U20 MM-kisat (IIHF Game Center) ----------------------------------------
+const titleCase = (s) => String(s || '').toLowerCase().replace(/(^|[\s-])\S/g, (m) => m.toUpperCase());
+
+async function fetchWm20(prev) {
+  const now = Date.now();
+  if (now >= Date.parse(WM20.hideAfter)) return { data: null, errors: [] };        // kisat ohi → ei dataa, ei hakuja
+  if (now >= Date.parse(WM20.stopFetchAfter)) return { data: prev || null, errors: [] }; // lopputilanne talteen, ei hakuja
+  const T = `${IIHF}/tournaments/${WM20.tournamentId}`;
+  const errors = [];
+  const out = { name: WM20.name, hideAfter: WM20.hideAfter, stopFetchAfter: WM20.stopFetchAfter };
+
+  // Sarjataulukko
+  try {
+    const st = await getJSON(`${T}/standings`);
+    out.groups = (st.groups || []).map((g) => ({
+      key: g.key, name: g.name,
+      rows: (g.rows || []).map((r) => ({
+        rank: r.rank, team: r.teamCode, gp: r.gamesPlayed, w: r.wins, otw: r.overtimeWins, otl: r.overtimeLosses, l: r.losses,
+        gf: r.goalsFor, ga: r.goalsAgainst, pts: r.points,
+      })),
+    }));
+  } catch (e) { errors.push('wm20.standings: ' + e.message); out.groups = prev?.groups; }
+
+  // Kokoonpanot (sisältävät kisatilastot) → pelaajat ja maalivahdit
+  const names = new Map();
+  try {
+    const teams = [...new Set((out.groups || []).flatMap((g) => g.rows.map((r) => r.team)))];
+    const skaters = [], goalies = [];
+    for (const team of teams) {
+      try {
+        const ro = await getJSON(`${T}/teams/${team}/roster`);
+        const list = Array.isArray(ro) ? ro : ro.players || ro.roster || [];
+        for (const p of list) {
+          const name = `${p.givenName || ''} ${titleCase(p.familyName)}`.trim();
+          names.set(String(p.id), name);
+          const st = p.stats || {};
+          if (!st.gamesPlayed) continue;
+          if (p.position === 'G' && st.goalkeeping) {
+            const gk = st.goalkeeping;
+            goalies.push({ id: p.id, name, team, gp: st.gamesPlayed, sv: gk.saves ?? 0, ga: gk.goalsAgainst ?? 0, gaa: gk.goalsAgainstAverage ?? null,
+              svp: gk.savePct ?? null, so: gk.shutouts ?? 0, min: gk.minutesPlayed ?? null });
+          } else if (p.position !== 'G') {
+            skaters.push({ id: p.id, name, team, pos: p.position, gp: st.gamesPlayed, g: st.goals ?? 0, a: st.assists ?? 0, p: st.points ?? 0,
+              pm: st.plusMinus ?? 0, pim: st.penaltyMinutes ?? 0, sog: st.shots ?? 0 });
+          }
+        }
+        await sleep(100);
+      } catch (e) { errors.push(`wm20.roster.${team}: ${e.message}`); }
+    }
+    if (skaters.length || goalies.length) {
+      out.skaters = skaters.sort((a, b) => b.p - a.p || b.g - a.g || a.gp - b.gp);
+      out.goalies = goalies;
+    } else { out.skaters = prev?.skaters; out.goalies = prev?.goalies; }
+  } catch (e) { errors.push('wm20.rosters: ' + e.message); out.skaters = prev?.skaters; out.goalies = prev?.goalies; }
+
+  // Otteluohjelma ja tulokset; maalintekijät haetaan vain uusista pelatuista peleistä
+  try {
+    const sc = await getJSON(`${T}/schedule`);
+    const prevGames = new Map((prev?.games || []).map((g) => [g.number, g]));
+    out.games = [];
+    for (const g of sc.games || []) {
+      const game = {
+        number: g.number, start: g.dateTime ? new Date(g.dateTime).toISOString() : null, tbd: !!g.dateToBeDecided,
+        stage: g.stage, group: g.group, venue: g.venue, home: g.homeTeamCode, away: g.guestTeamCode,
+        hs: g.homeScore ?? null, as: g.guestScore ?? null, status: g.status, ot: !!g.overtime, so: !!g.shootout,
+      };
+      const old = prevGames.get(g.number);
+      if (game.status === 'completed') {
+        if (old?.status === 'completed' && Array.isArray(old.goals)) game.goals = old.goals; // valmis peli ei muutu
+        else {
+          try {
+            const ev = await getJSON(`${T}/games/${g.number}/events`);
+            const seen = new Set();
+            game.goals = (ev.events || []).filter((e) => e.type === 'goal' && !seen.has(e.id) && seen.add(e.id)).map((e) => ({
+              period: e.period, time: e.time, team: e.teamCode,
+              name: names.get(String(e.playerId)) || '',
+              assists: (e.assistIds || []).map((id) => names.get(String(id)) || '').filter(Boolean),
+              score: `${e.homeScore}–${e.guestScore}`, pp: e.situation === 'PP1' || e.situation === 'PP2' || e.situation === 'PP',
+            }));
+            await sleep(100);
+          } catch (e) { errors.push(`wm20.events.${g.number}: ${e.message}`); game.goals = old?.goals; }
+        }
+      }
+      out.games.push(game);
+    }
+  } catch (e) { errors.push('wm20.schedule: ' + e.message); out.games = prev?.games; }
+
+  return { data: out, errors };
+}
+
 // ---- Uutiset (RSS) ---------------------------------------------------------
 function decodeEntities(s) {
   return s
@@ -483,14 +583,15 @@ async function main() {
   let prev = {};
   try { prev = JSON.parse(await readFile(OUT, 'utf8')); } catch { /* ensimmäinen ajo */ }
 
-  const [nhl, liiga, news] = await Promise.all([fetchNhl(prev.nhl), fetchLiiga(prev.liiga), fetchNews(prev.news)]);
-  const errors = [...nhl.errors, ...liiga.errors, ...news.errors];
+  const [nhl, liiga, news, wm20] = await Promise.all([fetchNhl(prev.nhl), fetchLiiga(prev.liiga), fetchNews(prev.news), fetchWm20(prev.wm20)]);
+  const errors = [...nhl.errors, ...liiga.errors, ...news.errors, ...wm20.errors];
   const data = {
     updated: new Date().toISOString(),
     favorites: { nhl: CONFIG.nhlFavorites, liiga: CONFIG.liigaFavorite },
     nhl: nhl.data,
     liiga: liiga.data,
     news: news.data,
+    ...(wm20.data ? { wm20: wm20.data } : {}),
     errors,
   };
   await mkdir(OUT.split('/').slice(0, -1).join('/') || '.', { recursive: true });

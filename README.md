@@ -17,6 +17,15 @@ Epävirallinen harrasteprojekti, ei yhteydessä NHL:ään tai Liigaan. Toimivuut
 - **Suosikit** tallentuvat käyttäjän laitteelle (localStorage). Tunnuksia ei tarvita, eikä henkilötietoja kerätä.
 - Asennettavissa puhelimeen sovellukseksi (PWA).
 
+## Väliaikaisesti: U20 MM-kisat 2027
+
+- Oma välilehti **U20**: ottelut maalintekijöineen, lohkojen sarjataulukot sekä pelaaja- ja maalivahtitilastot. Ei live-seurantaa.
+- Data haetaan IIHF:n Game Center -rajapinnasta (`game-center-api.iihf.com`, turnaus 781): sarjataulukko, otteluohjelma, joukkueiden kokoonpanot ja tilastot sekä uusien pelattujen pelien maalit.
+- Asetukset ovat tiedoston `scripts/fetch-data.mjs` `WM20`-osiossa:
+  - `stopFetchAfter` (6.1.2027 klo 12): tämän jälkeen IIHF:n rajapintaan ei tehdä enää kutsuja, ja lopputilanne jää näkyviin.
+  - `hideAfter` (9.1.2027 klo 0): tämän jälkeen U20-data poistetaan, ja välilehti katoaa sovelluksesta.
+- Kisojen jälkeen koodin voi poistaa: `fetchWm20` ja `WM20` tiedostosta `scripts/fetch-data.mjs` sekä U20-osio tiedostosta `index.html`.
+
 ## Arkkitehtuuri
 
 ```
